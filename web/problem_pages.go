@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -28,8 +27,6 @@ func (rt *Web) problem() http.HandlerFunc {
 		ctx, problem, u := r.Context(), util.Problem(r), user.UserBrief(r)
 		isEditor := rt.base.IsProblemEditor(u, problem)
 
-		var statement = []byte("This problem doesn't have a statement.")
-
 		variants, err := rt.base.ProblemDescVariants(ctx, problem.ID, isEditor)
 		if err != nil {
 			slog.WarnContext(ctx, "Couldn't get problem desc variants", slog.Any("err", err))
@@ -38,24 +35,8 @@ func (rt *Web) problem() http.HandlerFunc {
 		descVariant := rt.appropriateDescriptionVariant(r, variants)
 
 		assetLink := fmt.Sprintf("/assets/problem/%d/attachment/%s?t=%d", problem.ID, rt.base.FormatDescName(descVariant), descVariant.LastUpdatedAt.UnixMilli())
-		switch descVariant.Format {
-		case "md":
-			statement, err = rt.base.RenderedProblemDesc(ctx, problem, descVariant)
-			if err != nil {
-				slog.WarnContext(ctx, "Error getting problem markdown", slog.Any("err", err), slog.Any("variant", descVariant), slog.Any("problem", problem))
-				statement = []byte("Error loading markdown.")
-			}
-		case "pdf":
-			var b bytes.Buffer
-			ui.PDFViewer(assetLink, assets.Asset(ctx, "pdf.ts"), kilonova.GetText(util.Language(r), "desc_link")).Render(&b)
-			statement = b.Bytes()
-		case "":
-		default:
-			statement = fmt.Appendf(nil,
-				`<a class="btn btn-blue" target="_blank" href="%s">%s</a>`,
-				assetLink, kilonova.GetText(util.Language(r), "desc_link"),
-			)
-		}
+		statement := rt.statementHTML(r, descVariant, []byte("This problem doesn't have a statement."), assetLink, kilonova.GetText(util.Language(r), "desc_link"),
+			func() ([]byte, error) { return rt.base.RenderedProblemDesc(ctx, problem, descVariant) })
 
 		atts, err := rt.base.ProblemAttachments(ctx, problem.ID)
 		if err != nil {

@@ -895,7 +895,7 @@ func (s *API) getStatementVariants(ctx context.Context, problem *kilonova.Proble
 			Permalink:     s.base.HostURL().JoinPath("assets/problem", strconv.Itoa(problem.ID), "attachment", v.AttachmentName).String(),
 			LastUpdatedAt: v.LastUpdatedAt,
 		}
-		if v.Format == "md" {
+		if kilonova.StatementFormatOf(v.Format).View == kilonova.StatementViewHTML {
 			out.RenderURL = out.Permalink + "?format=html"
 		}
 		outVariants = append(outVariants, out)

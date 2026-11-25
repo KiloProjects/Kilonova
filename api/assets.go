@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -109,12 +110,11 @@ func (s *Assets) ServeAttachment(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "sandbox")
 	}
 
-	// If markdown file and client asks for HTML format, render the markdown
-	// TODO: Extract from cache if able to
-	if path.Ext(att.Name) == ".md" && r.FormValue("format") == "html" {
-		data, err := s.base.RenderMarkdown(attData, &kilonova.MarkdownRenderContext{Problem: util.Problem(r), BlogPost: util.BlogPost(r)})
+	// If the format renders to HTML and the client asks for it, serve the (cached) render
+	if r.FormValue("format") == "html" && kilonova.StatementFormatOf(strings.TrimPrefix(path.Ext(att.Name), ".")).View == kilonova.StatementViewHTML {
+		data, err := s.base.RenderedAttachment(r.Context(), att, &kilonova.MarkdownRenderContext{Problem: util.Problem(r), BlogPost: util.BlogPost(r)})
 		if err != nil {
-			slog.WarnContext(r.Context(), "Could not render markdown contents", slog.Any("err", err))
+			slog.WarnContext(r.Context(), "Could not render attachment contents", slog.Any("err", err))
 			http.Error(w, "Could not render file", 500)
 			return
 		}

@@ -43,6 +43,8 @@ type BaseAPI struct {
 	db     *db.DB
 	mailer kilonova.Mailer
 	rd     *mdrenderer.Renderer
+	// stmtRenderers binds an HTML renderer to each statement format whose view is HTML.
+	stmtRenderers map[string]statementRenderer
 
 	userRepo *userpg.Repository
 
@@ -111,14 +113,16 @@ func (s *BaseAPI) Close() error {
 }
 
 func GetBaseAPI(ctx context.Context, pgx *postgres.DB, mgr *datastore.Manager, mailer kilonova.Mailer, dc discord.Provider, flagset *config.Flagset, hostURL *url.URL) (*BaseAPI, error) {
+	rd := mdrenderer.NewRenderer()
 	base := &BaseAPI{
-		pgx:     pgx,
-		db:      db.NewPSQL(pgx),
-		mailer:  mailer,
-		rd:      mdrenderer.NewRenderer(),
-		discord: dc,
-		flagset: flagset,
-		hostURL: hostURL,
+		pgx:           pgx,
+		db:            db.NewPSQL(pgx),
+		mailer:        mailer,
+		rd:            rd,
+		stmtRenderers: newStatementRenderers(rd),
+		discord:       dc,
+		flagset:       flagset,
+		hostURL:       hostURL,
 
 		mgr: mgr,
 

@@ -89,6 +89,42 @@ type StatementVariant struct {
 	AttachmentName string `json:"-"`
 }
 
+// StatementView is how a statement variant is shown on a page.
+type StatementView int
+
+const (
+	// StatementViewLink offers a link to the file. It is the zero value, so it is what unknown formats get.
+	StatementViewLink StatementView = iota
+	// StatementViewHTML renders the file to HTML; sudoapi must bind a renderer for the format.
+	StatementViewHTML
+	// StatementViewPDF embeds the file in the PDF viewer.
+	StatementViewPDF
+)
+
+// StatementFormat holds the static facts about a statement format, keyed by attachment extension.
+type StatementFormat struct {
+	Ext   string
+	Label string
+	// Editable is true if the statement editor can edit it.
+	Editable bool
+	View     StatementView
+}
+
+var StatementFormats = map[string]StatementFormat{
+	"md":  {Ext: "md", Label: "Markdown", Editable: true, View: StatementViewHTML},
+	"pdf": {Ext: "pdf", Label: "PDF", View: StatementViewPDF},
+	"tex": {Ext: "tex", Label: "LaTeX"},
+}
+
+// StatementFormatOf returns the format for an extension (without the dot).
+// Unregistered extensions are labelled by the extension and shown as a link.
+func StatementFormatOf(ext string) StatementFormat {
+	if f, ok := StatementFormats[ext]; ok {
+		return f
+	}
+	return StatementFormat{Ext: ext, Label: ext}
+}
+
 // Used for comparing in templates if the right option is selected.
 func (sv *StatementVariant) Equals(other *StatementVariant) bool {
 	return sv.Language == other.Language && sv.Format == other.Format && sv.Type == other.Type

@@ -36,15 +36,6 @@ func StatementVariantName(ctx context.Context, v *kilonova.StatementVariant) str
 	}
 
 	b.WriteString(" - ")
-	switch v.Format {
-	case "pdf":
-		b.WriteString("PDF")
-	case "md":
-		b.WriteString("Markdown")
-	case "tex":
-		b.WriteString("LaTeX")
-	default:
-		b.WriteString(v.Format)
-	}
+	b.WriteString(kilonova.StatementFormatOf(v.Format).Label)
 	return b.String()
 }

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -130,8 +129,6 @@ func (rt *Web) blogPosts() http.HandlerFunc {
 func (rt *Web) blogPost() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		post := util.BlogPost(r)
-		var statement = []byte("Post is empty.")
-
 		variants, err := rt.base.BlogPostDescVariants(r.Context(), post.ID, rt.base.IsBlogPostEditor(user.UserBrief(r), post))
 		if err != nil {
 			slog.WarnContext(r.Context(), "Couldn't get problem desc variants", slog.Any("err", err))
@@ -140,30 +137,8 @@ func (rt *Web) blogPost() http.HandlerFunc {
 		descVariant := rt.appropriateDescriptionVariant(r, variants)
 
 		assetLink := fmt.Sprintf("/assets/blogPost/%s/attachment/%s?t=%d", post.Slug, rt.base.FormatDescName(descVariant), descVariant.LastUpdatedAt.UnixMilli())
-		switch descVariant.Format {
-		case "md":
-			statement, err = rt.base.RenderedBlogPostDesc(r.Context(), post, descVariant)
-			if err != nil {
-				slog.WarnContext(
-					r.Context(),
-					"Error getting problem markdown",
-					slog.Any("err", err),
-					slog.Any("variant", descVariant),
-					slog.Any("problem", post),
-				)
-				statement = []byte("Error loading markdown.")
-			}
-		case "pdf":
-			var b bytes.Buffer
-			ui.PDFViewer(assetLink, assets.Asset(r.Context(), "pdf.ts"), kilonova.GetText(util.Language(r), "desc_link_post")).Render(&b)
-			statement = b.Bytes()
-		case "":
-		default:
-			statement = fmt.Appendf(nil,
-				`<a class="btn btn-blue" target="_blank" href="%s">%s</a>`,
-				assetLink, kilonova.GetText(util.Language(r), "desc_link_post"),
-			)
-		}
+		statement := rt.statementHTML(r, descVariant, []byte("Post is empty."), assetLink, kilonova.GetText(util.Language(r), "desc_link_post"),
+			func() ([]byte, error) { return rt.base.RenderedBlogPostDesc(r.Context(), post, descVariant) })
 
 		atts, err := rt.base.BlogPostAttachments(r.Context(), post.ID)
 		if err != nil || len(atts) == 0 {

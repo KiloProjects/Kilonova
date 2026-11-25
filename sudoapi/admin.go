@@ -125,7 +125,7 @@ func (s *BaseAPI) WarmupStatementCache(ctx context.Context) error {
 			return err
 		}
 		for _, variant := range variants {
-			if variant.Format != "md" {
+			if kilonova.StatementFormatOf(variant.Format).View != kilonova.StatementViewHTML {
 				continue
 			}
 			if _, err := s.RenderedProblemDesc(ctx, pb, variant); err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/eval/language"
+	"github.com/KiloProjects/kilonova/sudoapi/mdrenderer"
 )
 
 // Expected attachment behavior:
@@ -280,66 +281,58 @@ func (s *BaseAPI) FormatDescName(variant *kilonova.StatementVariant) string {
 	}
 }
 
-func (s *BaseAPI) RenderedProblemDesc(ctx context.Context, problem *kilonova.Problem, variant *kilonova.StatementVariant) ([]byte, error) {
-	name := s.FormatDescName(variant)
-	att, err := s.ProblemAttByName(ctx, problem.ID, name)
-	if err != nil {
-		return nil, err
-	}
+// statementRenderer renders a statement format to trusted HTML.
+// cacheName is the render type its output is cached under.
+type statementRenderer struct {
+	render    func(src []byte, ctx *kilonova.MarkdownRenderContext) ([]byte, error)
+	cacheName string
+}
 
-	switch variant.Format {
-	case "md":
-		d, ok := s.getCachedAttachment(att.ID, "mdhtml")
-		if ok {
-			return d, nil
-		}
-		data, err := s.db.AttachmentData(ctx, &kilonova.AttachmentFilter{ProblemID: &problem.ID, Name: &name})
-		if err != nil {
-			return nil, fmt.Errorf("couldn't get problem description: %w", err)
-		}
-
-		buf, err := s.RenderMarkdown(data, &kilonova.MarkdownRenderContext{Problem: problem})
-		if err != nil {
-			return data, fmt.Errorf("couldn't render markdown: %w", err)
-		}
-		if err := s.SaveAttachmentRender(att.ID, "mdhtml", buf); err != nil {
-			slog.WarnContext(ctx, "Couldn't save attachment to cache", slog.Any("err", err))
-		}
-		return buf, nil
-	default:
-		return s.AttachmentData(ctx, att.ID)
+func newStatementRenderers(md *mdrenderer.Renderer) map[string]statementRenderer {
+	return map[string]statementRenderer{
+		"md": {render: md.Render, cacheName: "mdhtml"},
 	}
 }
 
-func (s *BaseAPI) RenderedBlogPostDesc(ctx context.Context, post *kilonova.BlogPost, variant *kilonova.StatementVariant) ([]byte, error) {
-	name := s.FormatDescName(variant)
-	att, err := s.BlogPostAttByName(ctx, post.ID, name)
+// RenderedAttachment returns the attachment rendered to HTML, from the cache when possible.
+// If its extension has no HTML rendering, the attachment's data is returned unchanged.
+// On a render error the raw data is returned alongside the error.
+func (s *BaseAPI) RenderedAttachment(ctx context.Context, att *kilonova.Attachment, rc *kilonova.MarkdownRenderContext) ([]byte, error) {
+	rd, ok := s.stmtRenderers[strings.TrimPrefix(path.Ext(att.Name), ".")]
+	if !ok {
+		return s.AttachmentData(ctx, att.ID)
+	}
+	if d, ok := s.getCachedAttachment(att.ID, rd.cacheName); ok {
+		return d, nil
+	}
+	data, err := s.db.AttachmentData(ctx, &kilonova.AttachmentFilter{ID: &att.ID})
+	if err != nil {
+		return nil, fmt.Errorf("couldn't get statement: %w", err)
+	}
+	buf, err := rd.render(data, rc)
+	if err != nil {
+		return data, fmt.Errorf("couldn't render statement: %w", err)
+	}
+	if err := s.SaveAttachmentRender(att.ID, rd.cacheName, buf); err != nil {
+		slog.WarnContext(ctx, "Couldn't save attachment to cache", slog.Any("err", err))
+	}
+	return buf, nil
+}
+
+func (s *BaseAPI) RenderedProblemDesc(ctx context.Context, problem *kilonova.Problem, variant *kilonova.StatementVariant) ([]byte, error) {
+	att, err := s.ProblemAttByName(ctx, problem.ID, s.FormatDescName(variant))
 	if err != nil {
 		return nil, err
 	}
+	return s.RenderedAttachment(ctx, att, &kilonova.MarkdownRenderContext{Problem: problem})
+}
 
-	switch variant.Format {
-	case "md":
-		d, ok := s.getCachedAttachment(att.ID, "mdhtml")
-		if ok {
-			return d, nil
-		}
-		data, err := s.db.AttachmentData(ctx, &kilonova.AttachmentFilter{BlogPostID: &post.ID, Name: &name})
-		if err != nil {
-			return nil, fmt.Errorf("couldn't get blog post description: %w", err)
-		}
-
-		buf, err := s.RenderMarkdown(data, &kilonova.MarkdownRenderContext{BlogPost: post})
-		if err != nil {
-			return data, fmt.Errorf("couldn't render markdown: %w", err)
-		}
-		if err := s.SaveAttachmentRender(att.ID, "mdhtml", buf); err != nil {
-			slog.WarnContext(ctx, "Couldn't save attachment to cache", slog.Any("err", err))
-		}
-		return buf, nil
-	default:
-		return s.AttachmentData(ctx, att.ID)
+func (s *BaseAPI) RenderedBlogPostDesc(ctx context.Context, post *kilonova.BlogPost, variant *kilonova.StatementVariant) ([]byte, error) {
+	att, err := s.BlogPostAttByName(ctx, post.ID, s.FormatDescName(variant))
+	if err != nil {
+		return nil, err
 	}
+	return s.RenderedAttachment(ctx, att, &kilonova.MarkdownRenderContext{BlogPost: post})
 }
 
 func (s *BaseAPI) ProblemSettings(ctx context.Context, problem *kilonova.Problem) (*kilonova.ProblemEvalSettings, error) {

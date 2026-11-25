@@ -117,7 +117,7 @@ func StatementEditor(ctx context.Context, p StatementEditorParams) Node {
 func variantList(ctx context.Context, variants []*kilonova.StatementVariant) Node {
 	var md []*kilonova.StatementVariant
 	for _, v := range variants {
-		if v.Format == "md" {
+		if kilonova.StatementFormatOf(v.Format).Editable {
 			md = append(md, v)
 		}
 	}

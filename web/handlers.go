@@ -476,12 +476,35 @@ func (rt *Web) appropriateDescriptionVariant(r *http.Request, variants []*kilono
 	return variants[0]
 }
 
+// statementHTML builds the trusted markup for the selected statement variant, by the view kind of its format.
+// empty is returned when there is no variant; render is only called for formats rendered to HTML.
+func (rt *Web) statementHTML(r *http.Request, v *kilonova.StatementVariant, empty []byte, assetLink, linkText string, render func() ([]byte, error)) []byte {
+	if v.Format == "" {
+		return empty
+	}
+	switch kilonova.StatementFormatOf(v.Format).View {
+	case kilonova.StatementViewHTML:
+		statement, err := render()
+		if err != nil {
+			slog.WarnContext(r.Context(), "Error rendering statement", slog.Any("err", err), slog.Any("variant", v), slog.String("path", r.URL.Path))
+			return []byte("Error loading markdown.")
+		}
+		return statement
+	case kilonova.StatementViewPDF:
+		var b bytes.Buffer
+		ui.PDFViewer(assetLink, assets.Asset(r.Context(), "pdf.ts"), linkText).Render(&b)
+		return b.Bytes()
+	default:
+		return fmt.Appendf(nil, `<a class="btn btn-blue" target="_blank" href="%s">%s</a>`, html.EscapeString(assetLink), html.EscapeString(linkText))
+	}
+}
+
 // TODO: Properly figure out priorities
 func (rt *Web) getFinalVariant(prefLang string, prefType string, variants []*kilonova.StatementVariant) *kilonova.StatementVariant {
 	var finalVariant *kilonova.StatementVariant
 
 	for _, vr := range variants {
-		if vr.Format == "md" && vr.Language == prefLang {
+		if kilonova.StatementFormatOf(vr.Format).Editable && vr.Language == prefLang {
 			if len(prefType) > 0 && vr.Type == prefType {
 				return vr
 			}
@@ -496,7 +519,7 @@ func (rt *Web) getFinalVariant(prefLang string, prefType string, variants []*kil
 	}
 
 	for _, vr := range variants {
-		if vr.Format == "md" {
+		if kilonova.StatementFormatOf(vr.Format).Editable {
 			if len(prefType) > 0 && vr.Type == prefType {
 				return vr
 			}
