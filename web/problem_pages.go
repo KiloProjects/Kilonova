@@ -44,7 +44,7 @@ func (rt *Web) problem() http.HandlerFunc {
 		}
 		atts = slices.DeleteFunc(atts, func(att *kilonova.Attachment) bool { return !att.Visible && !isEditor })
 
-		langs, err := rt.base.ProblemLanguages(ctx, problem)
+		langs, err := rt.base.ProblemLanguages(ctx, problem, u)
 		if err != nil {
 			slog.WarnContext(ctx, "Error getting problem languages", slog.Any("err", err), slog.Any("problem", problem))
 			rt.statusPage(w, r, 500, "Couldn't get supported problem languages.")
@@ -265,7 +265,7 @@ func (rt *Web) problemStatistics() http.HandlerFunc {
 func (rt *Web) problemSubmit() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		problem := util.Problem(r)
-		langs, err := rt.base.ProblemLanguages(r.Context(), problem)
+		langs, err := rt.base.ProblemLanguages(r.Context(), problem, user.UserBrief(r))
 		if err != nil {
 			slog.WarnContext(r.Context(), "Error getting problem languages", slog.Any("err", err), slog.Any("problem", problem))
 			rt.statusPage(w, r, 500, "Couldn't get supported problem languages.")

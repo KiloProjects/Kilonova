@@ -198,6 +198,10 @@ var settingsGroups = []settingsGroup{
 		"frontend.donation.stripe_payment_link",
 		"frontend.donation.stripe_publishable_key",
 	}},
+	{"settings.group.restricted_languages", []string{
+		"behavior.submissions.restricted_languages",
+		"behavior.submissions.restricted_language_users",
+	}},
 }
 
 // Settings is the grouped flags editor.

@@ -159,6 +159,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         nodejs \
         php-cli \
         rustc \
+        nasm \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=isolate-builder /src/isolate/isolate /usr/local/bin/isolate

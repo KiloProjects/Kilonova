@@ -64,6 +64,9 @@ var (
 	UnverifiedSubLimit = config.GenFlag[int]("behavior.submissions.user_max_unverified", 5, "Maximum number of submissions uploaded per minute (for a single user with unverified email)")
 
 	SourceSizeWhitelist = config.GenFlag("behavior.submissions.source_size_whitelist", []string{}, "Usernames that can bypass the problem source code size limit")
+
+	RestrictedLanguages     = config.GenFlag("behavior.submissions.restricted_languages", []string{"lean", "nasm"}, "Internal names of languages only admins and whitelisted users can submit in")
+	RestrictedLanguageUsers = config.GenFlag("behavior.submissions.restricted_language_users", []string{}, "Usernames that can submit in restricted languages")
 )
 
 var TestMaxMemKB = config.GenFlag("eval.test_max_mem_kb", 1048576, "Maximum memory limit (KB) a problem may request per test")

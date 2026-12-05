@@ -220,6 +220,24 @@ var Langs = map[string]langer{
 		VersionCommand: []string{"lean", "--version"},
 		VersionParser:  nil,
 	},
+	"nasm": legacyLanguage{
+		Extensions:    []string{".asm"},
+		Compiled:      true,
+		PrintableName: "NASM (x86-64)",
+		InternalName:  "nasm",
+		MOSSName:      "a8086",
+
+		// Linked through gcc, so the entry point is `main` (not `_start`) and libc is available.
+		CompileCommand: []string{"sh", "-c", "nasm -f elf64 -DKNOVA -DONLINE_JUDGE /box/main.asm -o /box/main.o && gcc -fuse-ld=mold -static -s /box/main.o -o /box/output"},
+		RunCommand:     []string{magicReplace},
+		sourceName:     "/box/main.asm",
+		compiledName:   "/box/output",
+
+		VersionCommand: []string{"nasm", "--version"},
+		VersionParser:  nil,
+
+		Mounts: []Directory{{In: "/etc"}},
+	},
 	"python3": legacyLanguage{
 		Extensions:    []string{".py", ".py3"},
 		Compiled:      false,

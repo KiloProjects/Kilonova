@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -174,15 +175,12 @@ func supportedLanguages(ctx context.Context) map[string]language.GraderLang {
 		if v.Disabled() { // Skip search if already disabled
 			continue
 		}
-		var toSearch []string
-		if v.GraderLang().Compiled() {
-			toSearch = v.GraderLang().CompileCommand([]string{""})
-		} else {
-			toSearch = v.GraderLang().RunCommand([]string{""}, 0)
+		if k == "nasm" && runtime.GOARCH != "amd64" {
+			slog.InfoContext(ctx, "Disabled language - needs an x86-64 grader", slog.String("lang", k))
+			continue
 		}
-		if v.Lang().InternalName() == "java" {
-			toSearch = []string{"javac"}
-		}
+		// The version command names the real toolchain binary; compile commands may be `sh -c` wrappers.
+		toSearch := v.GraderLang().VersionCommand()
 		if len(toSearch) == 0 {
 			slog.InfoContext(ctx, "Disabled language - empty line", slog.String("lang", k))
 			continue

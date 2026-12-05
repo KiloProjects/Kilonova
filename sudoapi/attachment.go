@@ -15,6 +15,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/eval/language"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/sudoapi/mdrenderer"
 )
 
@@ -425,9 +426,17 @@ func (s *BaseAPI) ProblemSettings(ctx context.Context, problem *kilonova.Problem
 	return settings, nil
 }
 
+func canUseRestrictedLanguages(user *kilonova.UserBrief, whitelist []string) bool {
+	if user == nil {
+		return false
+	}
+	return user.IsAdmin() || slices.ContainsFunc(whitelist, func(name string) bool { return strings.EqualFold(name, user.Name) })
+}
+
 // ProblemLanguages wraps around ProblemSettings to provide a better interface to expose to the API
 // And deduplicate separate code that handles allowed submission languages
-func (s *BaseAPI) ProblemLanguages(ctx context.Context, problem *kilonova.Problem) ([]language.Lang, error) {
+// Restricted languages (see flags.RestrictedLanguages) are left out unless user may submit in them.
+func (s *BaseAPI) ProblemLanguages(ctx context.Context, problem *kilonova.Problem, user *kilonova.UserBrief) ([]language.Lang, error) {
 	if problem.TaskType == kilonova.TaskTypeAI {
 		return []language.Lang{language.AI()}, nil
 	}
@@ -449,6 +458,12 @@ func (s *BaseAPI) ProblemLanguages(ctx context.Context, problem *kilonova.Proble
 			}
 			langs = append(langs, v)
 		}
+	}
+	if !canUseRestrictedLanguages(user, flags.RestrictedLanguageUsers.Of(s.flagset)) {
+		restricted := flags.RestrictedLanguages.Of(s.flagset)
+		langs = slices.DeleteFunc(langs, func(l language.Lang) bool {
+			return l != nil && slices.Contains(restricted, l.InternalName())
+		})
 	}
 
 	slices.SortFunc(langs, func(a, b language.Lang) int { return cmp.Compare(a.InternalName(), b.InternalName()) })

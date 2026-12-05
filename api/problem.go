@@ -666,7 +666,7 @@ func (s *API) getProblemAccessControl(ctx context.Context, _ struct{}) (*problem
 }
 
 func (s *API) problemLanguages(ctx context.Context, _ struct{}) ([]*apiLanguage, error) {
-	langs, err := s.base.ProblemLanguages(ctx, util.ProblemContext(ctx))
+	langs, err := s.base.ProblemLanguages(ctx, util.ProblemContext(ctx), user.UserBriefContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -811,7 +811,7 @@ type ProblemSingleGetOutput struct {
 }
 
 func (s *API) problemSingleGet(ctx context.Context, _ *struct{}) (*ProblemSingleGetOutput, error) {
-	languages, err := s.base.ProblemLanguages(ctx, util.ProblemContext(ctx))
+	languages, err := s.base.ProblemLanguages(ctx, util.ProblemContext(ctx), user.UserBriefContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -860,7 +860,7 @@ type ProblemLanguagesOutput struct {
 }
 
 func (s *API) problemLanguagesV2(ctx context.Context, _ *struct{}) (*ProblemLanguagesOutput, error) {
-	languages, err := s.base.ProblemLanguages(ctx, util.ProblemContext(ctx))
+	languages, err := s.base.ProblemLanguages(ctx, util.ProblemContext(ctx), user.UserBriefContext(ctx))
 	return &ProblemLanguagesOutput{Body: slicealg.Map(languages, apiLanguageFromDomain)}, err
 }
 

@@ -11,6 +11,7 @@ export const languages = {
 	java: "text/x-java",
 	julia: "text/x-julia",
 	lean: "text/plain",
+	nasm: "text/x-gas",
 	kotlin: "text/x-kotlin",
 	nodejs: "text/javascript",
 	python3: "text/x-python",
@@ -33,6 +34,7 @@ export const prettyLanguages = {
 	java: "Java",
 	julia: "Julia",
 	lean: "Lean 4",
+	nasm: "NASM (x86-64)",
 	kotlin: "Kotlin",
 	nodejs: "Node.js",
 	python3: "Python 3",
@@ -83,6 +85,11 @@ export const cm_modes: { [name: string]: CMMode } = {
 		mimeType: "text/plain", // CodeMirror 5 has no Lean mode
 		prettyName: "Lean 4",
 		extensions: ["lean"],
+	},
+	nasm: {
+		mimeType: "text/x-gas", // CodeMirror 5 has no NASM mode, gas is close enough for comments and labels
+		prettyName: "NASM (x86-64)",
+		extensions: ["asm"],
 	},
 	kotlin: {
 		mimeType: "text/x-kotlin",

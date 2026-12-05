@@ -440,7 +440,7 @@ func (s *BaseAPI) CreateSubmission(ctx context.Context, author *kilonova.UserFul
 		return -1, Statusf(400, "Empty code")
 	}
 
-	langs, err := s.ProblemLanguages(ctx, problem)
+	langs, err := s.ProblemLanguages(ctx, problem, author.Brief())
 	if err != nil {
 		return -1, fmt.Errorf("could not get problem languages: %w", err)
 	}
