@@ -93,7 +93,7 @@ func ProblemSources(ctx context.Context, problemList *kilonova.ProblemList, prob
 		Label(Class("block mb-2"),
 			Span(Class("form-label"), ui.T(ctx, "new_format"), Text(":")), Text(" "),
 			Input(Class("form-input"), ID("new_format"), Name("new_format"), Type("text"), Attr("hx-preserve", "true"),
-				Value(ui.TS(ctx, "bulk_update_templ", problemList.Title)), Attr("hx-disabled-elt", "this"), Required()),
+				Value(ui.TS(ctx, "bulk_update_templ", problemList.Title)), Required()),
 		),
 		ui.SubmitButton(ui.T(ctx, "button.update")),
 	)

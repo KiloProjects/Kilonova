@@ -21,7 +21,8 @@ type UsersListParams struct {
 func UsersList(ctx context.Context, params UsersListParams) Node {
 	return Div(Class("segment-panel"),
 		H1(ui.T(ctx, "users")),
-		Form(Class("block my-2"), Method("GET"), Attr("hx-boost", "true"),
+		// autocomplete=off: Back/Forward reload the page, and Firefox would restore the form values of the page left behind.
+		Form(Class("block my-2"), Method("GET"), Attr("hx-boost", "true"), AutoComplete("off"),
 			Label(
 				Span(Class("form-label"), ui.T(ctx, "name"), Text(":")), Text(" "),
 				Input(Class("form-input my-1 block"), Type("text"), Name("name"), Placeholder("AlexVasiluta"), AutoComplete("off"), Value(params.Name)),

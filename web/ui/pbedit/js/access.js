@@ -1,7 +1,7 @@
     const problem_id = __PBID__;
 
     function refreshAccess() {
-        return htmx.ajax("GET", location.href, {target: "#access_lists", select: "#access_lists", swap: "morph"})
+        return htmx.ajax("GET", location.href, {target: "#access_lists", select: "#access_lists", swap: "outerMorph"})
     }
 
     async function addEditor() {

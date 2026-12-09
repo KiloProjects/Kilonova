@@ -136,7 +136,3 @@ export function initialLoad(el: HTMLElement) {
 	initFlashes(el);
 	initTopbar(el);
 }
-
-document.addEventListener("DOMContentLoaded", () => {
-	initialLoad(document.documentElement);
-});

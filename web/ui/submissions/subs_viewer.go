@@ -53,8 +53,7 @@ type SubsViewerParams struct {
 	Languages   map[string]string
 	IsAdmin     bool
 	// InPlace makes sorting, filtering and paging swap only the viewer instead of reloading
-	// the page, so the rest of the page keeps its state. The URL is replaced, not pushed:
-	// pushing would let htmx restore a whole-page snapshot on Back, re-running page scripts.
+	// the page, so the rest of the page keeps its state. The URL is replaced, not pushed.
 	InPlace bool
 }
 
@@ -257,7 +256,9 @@ func SubsViewer(ctx context.Context, params SubsViewerParams) Node {
 	return Div(Class("page-holder mt-0"),
 		If(params.InPlace, Group{
 			ID("subs-viewer"), Data("inplace", ""),
-			Attr("hx-target", "this"), Attr("hx-select", "#subs-viewer"), Attr("hx-swap", "outerHTML"), Attr("hx-replace-url", "true"),
+			// :inherited: the sort links, the filter form and the pagination buttons below issue the requests.
+			Attr("hx-target:inherited", "this"), Attr("hx-select:inherited", "#subs-viewer"),
+			Attr("hx-swap:inherited", "outerHTML"), Attr("hx-replace-url:inherited", "true"),
 		}),
 		Aside(Class("page-sidebar lg:order-last"),
 			Div(Class("segment-panel"), H2(ui.T(ctx, "filters")), filterForm(ctx, params)),
@@ -356,7 +357,8 @@ func filterForm(ctx context.Context, params SubsViewerParams) Node {
 	}
 	acceptedOnly := q.Status == "finished" && q.Score != nil && q.Score.InexactFloat64() == 100
 
-	return Form(ID("sub-filters"), Method("GET"), Attr("hx-boost", "true"),
+	// autocomplete=off: Back/Forward reload the page, and Firefox would restore the form values of the page left behind.
+	return Form(ID("sub-filters"), Method("GET"), Attr("hx-boost", "true"), AutoComplete("off"),
 		hidden("user_id", q.UserID, ow.UserID),
 		hidden("problem_id", q.ProblemID, ow.ProblemID),
 		hidden("contest_id", q.ContestID, ow.ContestID),

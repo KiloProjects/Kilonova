@@ -106,7 +106,8 @@ export function dismissToast(toast: NotyfNotification | undefined) {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-	document.body.addEventListener("showToast", e => {
+	// On document: htmx dispatches here when the requesting element is gone after the swap.
+	document.addEventListener("showToast", e => {
 		switch (e.detail.level) {
 			case "success":
 				createToast({status: "success", description: e.detail.message});

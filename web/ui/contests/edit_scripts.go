@@ -238,6 +238,6 @@ async function addEditor() {
     }
 
     async function loadView() {
-        await htmx.ajax("GET", location.href, {target: "#access_lists", select: "#access_lists", swap: "morph"});
+        await htmx.ajax("GET", location.href, {target: "#access_lists", select: "#access_lists", swap: "outerMorph"});
     }
 `

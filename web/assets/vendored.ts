@@ -1,6 +1,6 @@
 import CopyButtonPlugin from "highlightjs-copy";
 import htmx from "htmx.org";
-import {Idiomorph} from 'idiomorph';
+import "htmx.org/dist/ext/hx-alpine-compat";
 import * as Sentry from "@sentry/browser";
 import "katex/contrib/copy-tex";
 import CodeMirror from "codemirror";
@@ -47,35 +47,14 @@ window.addEventListener("load", () => {
 	}
 })()
 
-function createMorphConfig(swapStyle) {
-	if (swapStyle === "morph" || swapStyle === "morph:outerHTML") {
-		return {
-			morphStyle: "outerHTML",
-		};
-	} else if (swapStyle === "morph:innerHTML") {
-		return {morphStyle: "innerHTML"};
-	} else if (swapStyle.startsWith("morph:")) {
-		return Function("return (" + swapStyle.slice(6) + ")")();
-	}
-}
-
-htmx.defineExtension("morph", {
-	isInlineSwap: function (swapStyle) {
-		let config = createMorphConfig(swapStyle);
-		return config?.morphStyle === "outerHTML" || config?.morphStyle == null;
-	},
-	handleSwap: function (swapStyle, target, fragment) {
-		let config = createMorphConfig(swapStyle);
-		if (config) {
-			config.callbacks = config.callbacks || {};
-			config.callbacks.beforeAttributeUpdated = (attName: string, node: Element, mutationType: 'update' | 'remove'): boolean => {
-				if (typeof node == 'undefined') return true;
-				return !(node.nodeName == "DETAILS" && attName == "open")
-			}
-			return Idiomorph.morph(target, fragment.children, config);
-		}
-	},
-});
+// Error responses are a toast plus a plain-text body (statusPage): never swap them in.
+// The typings say number[], but the status patterns are matched as strings.
+htmx.config.noSwap = [204, 304, "4xx", "5xx"] as any;
+// Back/Forward do a real page load. htmx 4 would refetch the URL as an htmx request,
+// and the "fragment when htmx" handlers would answer with a fragment.
+htmx.config.history = "reload";
+// A morph never opens or closes a <details> or a <dialog>.
+htmx.config.morphIgnore.push("open");
 
 window.htmx = htmx;
 
@@ -109,15 +88,8 @@ const themeObserver = new MutationObserver(() => {
 themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ["class"]});
 
 
-document.addEventListener("DOMContentLoaded", () => {
-	initialVendoredLoad(document.documentElement);
-});
-
-htmx.on(("htmx:afterSwap"), (el) => {
-	if (el.target != null) {
-		initialVendoredLoad((<Element>el.target));
-	}
-});
+// Runs for the body at startup and for everything htmx inserts later (main, out-of-band, morphed).
+htmx.onLoad(initialVendoredLoad);
 
 window.CodeMirror = CodeMirror;
 

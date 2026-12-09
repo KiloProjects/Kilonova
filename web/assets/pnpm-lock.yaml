@@ -54,11 +54,8 @@ importers:
         specifier: ^1.0.6
         version: 1.0.6
       htmx.org:
-        specifier: 2.0.10
-        version: 2.0.10
-      idiomorph:
-        specifier: ^0.7.4
-        version: 0.7.4
+        specifier: 4.0.2
+        version: 4.0.2
       js-base64:
         specifier: ^3.7.8
         version: 3.7.8
@@ -532,11 +529,9 @@ packages:
   highlightjs-copy@1.0.6:
     resolution: {integrity: sha512-UaHIlJ4rkk5R4OVDnpgxevIuYdHggN5sPgs3E/2FKLxypvzAQVTOZl66hm8cEnhrEoLHTGkQymLtfJ/efyv24Q==}
 
-  htmx.org@2.0.10:
-    resolution: {integrity: sha512-kdeJe7ZVwaS6QMz/ebBIVtZdpwen6L0OQ5GOhPV9MKBb196TCZeZu4yA7ZIQsaLKv7EpXz+So7KSXNuHXhj7Cw==}
-
-  idiomorph@0.7.4:
-    resolution: {integrity: sha512-uCdSpLo3uMfqOmrwXTpR1k/sq4sSmKC7l4o/LdJOEU+MMMq+wkevRqOQYn3lP7vfz9Mv+USBEqPvi0XhdL9ENw==}
+  htmx.org@4.0.2:
+    resolution: {integrity: sha512-rt+yUQwgQXLhpMZQZmT97vP9wiThqfTyxsPy60WntlQHKyS0o4uBCbcdNWOTh6n5LCCPuI8WYSQedP1K7xaQlQ==}
+    hasBin: true
 
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
@@ -1144,9 +1139,7 @@ snapshots:
 
   highlightjs-copy@1.0.6: {}
 
-  htmx.org@2.0.10: {}
-
-  idiomorph@0.7.4: {}
+  htmx.org@4.0.2: {}
 
   jiti@2.7.0: {}
 

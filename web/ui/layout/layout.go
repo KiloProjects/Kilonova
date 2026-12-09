@@ -55,7 +55,7 @@ func View(ctx context.Context, p Props) Node {
 		Language:    util.LanguageContext(ctx),
 		HTMLAttrs:   Group{If(util.Theme(ctx) != "", Class(string(util.Theme(ctx))))},
 		Head:        Group{headTags(ctx, p), p.Head},
-		Body: Group{Attr("hx-ext", "morph"),
+		Body: Group{
 			p.Navbar,
 			Iff(user.UserFullContext(ctx) != nil && !user.UserFullContext(ctx).VerifiedEmail, func() Node {
 				return Div(Class("w-full py-1 px-2 bg-green-200 dark:bg-green-700 text-black dark:text-white text-center"),
@@ -100,11 +100,9 @@ func headTags(ctx context.Context, p Props) Node {
 		Script(Src(p.Assets.Asset(ctx, "vendored.ts"))),
 		Script(Raw(`const server_time = JSON.parse(document.getElementById("server_time").textContent);
 bundled.initTime(bundled.dayjs(), bundled.dayjs(server_time));
-window.htmx.on("htmx:afterSwap", (el) => {
-	bundled.initialLoad(el.target);
-});
+window.htmx.onLoad(bundled.initialLoad);
 if (platform_info.debug) {
-	window.htmx.logAll();
+	window.htmx.config.logAll = true;
 }`)),
 		Link(Rel("stylesheet"), Href(p.Assets.Asset(ctx, "chroma.css"))),
 		Link(Rel("stylesheet"), Href(p.Assets.Asset(ctx, "vendor.css"))),

@@ -110,13 +110,10 @@ export function inviteQRCode(inviteID: string) {
 }
 
 
+// htmx waits for one of the two callbacks: answering neither leaves the element unable to send again.
 document.addEventListener("htmx:confirm", e => {
-	if (!e.target?.hasAttribute("hx-confirm")) return
-
 	e.preventDefault();
-	confirm(e.detail.question).then(ok => {
-		if (ok) e.detail.issueRequest(true);
-	})
+	confirm(e.detail.ctx.confirm).then(ok => ok ? e.detail.issueRequest() : e.detail.dropRequest())
 })
 
 document.addEventListener("DOMContentLoaded", e => {

@@ -1,5 +1,5 @@
         function refreshRoles() {
-            return htmx.ajax("GET", location.href, {target: "#role_lists", select: "#role_lists", swap: "morph"})
+            return htmx.ajax("GET", location.href, {target: "#role_lists", select: "#role_lists", swap: "outerMorph"})
         }
 
         async function setAdmin(id, set) {

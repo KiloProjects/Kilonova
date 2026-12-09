@@ -57,7 +57,7 @@ func Submission(ctx context.Context, params SubmissionPageParams) Node {
 	outputOnly := sub.Language == "outputOnly" || sub.Language == "ai"
 
 	return Div(ID("sub-holder"), Attr("hx-select", "#sub-holder"), Attr("hx-get", fmt.Sprintf("/submissions/%d", sub.ID)),
-		Attr("hx-swap", "morph:outerHTML"), Attr("hx-trigger", pollTrigger(sub)),
+		Attr("hx-swap", "outerMorph"), Attr("hx-trigger", pollTrigger(sub)),
 		H1(ui.T(ctx, "sub"), Textf(" #%d", sub.ID)),
 		Div(Class("page-holder"),
 			Aside(Class("page-sidebar lg:order-last"), summary(ctx, sub, nil, params.LanguageFormatter), olderSubs(ctx, params.OlderSubmissions)),
@@ -88,7 +88,8 @@ func Submission(ctx context.Context, params SubmissionPageParams) Node {
 
 func Paste(ctx context.Context, params PastePageParams) Node {
 	sub := params.Submission
-	return Div(ID("paste-holder"), Attr("hx-trigger", pollTrigger(sub)),
+	return Div(ID("paste-holder"), Attr("hx-select", "#paste-holder"), Attr("hx-get", "/pastes/"+params.Paste.ID),
+		Attr("hx-swap", "outerMorph"), Attr("hx-trigger", pollTrigger(sub)),
 		H1(ui.T(ctx, "paste_title"), Text(" #"+params.Paste.ID)),
 		Div(Class("page-holder"),
 			Aside(Class("page-sidebar lg:order-last"), summary(ctx, sub, params.Paste.Author, params.LanguageFormatter), olderSubs(ctx, params.OlderSubmissions)),

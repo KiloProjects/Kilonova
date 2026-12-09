@@ -38,11 +38,17 @@ func TestSubmission(t *testing.T) {
 }
 
 func TestPaste(t *testing.T) {
-	got := uitest.Render(t, Paste(ctx, PastePageParams{
-		SubmissionPageParams: SubmissionPageParams{Submission: fullSub(kilonova.StatusFinished), LanguageFormatter: lang},
-		Paste:                &kilonova.SubmissionPaste{ID: "abc", Author: &kilonova.UserBrief{Name: "alice"}},
-	}))
-	uitest.Contains(t, got, `<a href="/profile/alice">alice</a>`, `<a href="/submissions/5">#5</a>`)
+	paste := func(status kilonova.Status) string {
+		return uitest.Render(t, Paste(ctx, PastePageParams{
+			SubmissionPageParams: SubmissionPageParams{Submission: fullSub(status), LanguageFormatter: lang},
+			Paste:                &kilonova.SubmissionPaste{ID: "abc", Author: &kilonova.UserBrief{Name: "alice"}},
+		}))
+	}
+	uitest.Contains(t, paste(kilonova.StatusFinished), `<a href="/profile/alice">alice</a>`, `<a href="/submissions/5">#5</a>`)
+	t.Run("polls every second until finished", func(t *testing.T) {
+		uitest.Contains(t, paste(kilonova.StatusWorking), `hx-get="/pastes/abc"`, `hx-select="#paste-holder"`, `hx-swap="outerMorph"`, `hx-trigger="kn-poll, every 1s"`)
+		uitest.Contains(t, paste(kilonova.StatusFinished), `hx-get="/pastes/abc"`, `hx-trigger="kn-poll"`)
+	})
 }
 
 func TestSubsViewer(t *testing.T) {
@@ -59,9 +65,9 @@ func TestSubsViewer(t *testing.T) {
 	})
 	t.Run("in-place mode swaps only the viewer", func(t *testing.T) {
 		got := uitest.Render(t, SubsViewer(ctx, SubsViewerParams{Submissions: subs, Query: SubsViewerQuery{ProblemID: &pid}, InPlace: true}))
-		uitest.Contains(t, got, `id="subs-viewer"`, `data-inplace`, `hx-target="this"`, `hx-select="#subs-viewer"`, `hx-replace-url="true"`, `class="block nostyle" href="?`)
-		uitest.Contains(t, got, `hx-boost="true"`)
-		uitest.NotContains(t, uitest.Render(t, SubsViewer(ctx, SubsViewerParams{Submissions: subs, Query: SubsViewerQuery{ProblemID: &pid}})), "data-inplace", `hx-target="this"`)
+		uitest.Contains(t, got, `id="subs-viewer"`, `data-inplace`, `hx-target:inherited="this"`, `hx-select:inherited="#subs-viewer"`, `hx-swap:inherited="outerHTML"`, `hx-replace-url:inherited="true"`, `class="block nostyle" href="?`)
+		uitest.Contains(t, got, `hx-boost="true"`, `<form id="sub-filters" method="GET" hx-boost="true" autocomplete="off"`)
+		uitest.NotContains(t, uitest.Render(t, SubsViewer(ctx, SubsViewerParams{Submissions: subs, Query: SubsViewerQuery{ProblemID: &pid}})), "data-inplace", `hx-target`)
 	})
 	t.Run("sort links flip direction on the active column", func(t *testing.T) {
 		got := uitest.Render(t, SubsViewer(ctx, SubsViewerParams{Submissions: subs, Query: SubsViewerQuery{Ordering: "max_time"}}))
