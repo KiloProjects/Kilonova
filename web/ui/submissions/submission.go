@@ -25,7 +25,6 @@ import (
 	"github.com/dustin/go-humanize"
 	"github.com/shopspring/decimal"
 	. "maragu.dev/gomponents"
-	. "maragu.dev/gomponents/components"
 	. "maragu.dev/gomponents/html"
 )
 
@@ -59,9 +58,9 @@ func Submission(ctx context.Context, params SubmissionPageParams) Node {
 	return Div(ID("sub-holder"), Attr("hx-select", "#sub-holder"), Attr("hx-get", fmt.Sprintf("/submissions/%d", sub.ID)),
 		Attr("hx-swap", "outerMorph"), Attr("hx-trigger", pollTrigger(sub)),
 		H1(ui.T(ctx, "sub"), Textf(" #%d", sub.ID)),
-		Div(Class("page-holder"),
-			Aside(Class("page-sidebar lg:order-last"), summary(ctx, sub, nil, params.LanguageFormatter), olderSubs(ctx, params.OlderSubmissions)),
-			Div(Class("page-content-wrapper"), scoreBreakdown(ctx, params)),
+		ui.Page(
+			ui.Sidebar(Class("lg:order-last"), summary(ctx, sub, nil, params.LanguageFormatter), olderSubs(ctx, params.OlderSubmissions)),
+			ui.PageContent(scoreBreakdown(ctx, params)),
 		),
 		Map(params.SubmissionFiles, func(file *kilonova.SubmissionFile) Node {
 			if outputOnly {
@@ -69,15 +68,12 @@ func Submission(ctx context.Context, params SubmissionPageParams) Node {
 			}
 			return code(ctx, sub, file, params.ForceShowCode)
 		}),
-		Div(Class("my-2"), Iff(u != nil, func() Node {
+		ui.ButtonRow(Class("my-2"), Iff(u != nil, func() Node {
 			return Group{
 				If(sub.CanDelete(u), Group{
-					Div(Class("inline-block"),
-						Button(Attr("hx-delete", fmt.Sprintf("/submissions/%d", sub.ID)), Class("btn btn-red"),
-							Attr("hx-target", "body"), Attr("hx-swap", "outerHTML"), Attr("hx-confirm", ui.TS(ctx, "subDeleteConfirm")),
-							ui.T(ctx, "removeSub")),
-					),
-					Text(" "),
+					ui.Button(ui.Danger, Attr("hx-delete", fmt.Sprintf("/submissions/%d", sub.ID)),
+						Attr("hx-target", "body"), Attr("hx-swap", "outerHTML"), Attr("hx-confirm", ui.TS(ctx, "subDeleteConfirm")),
+						ui.T(ctx, "removeSub")),
 					postForm(fmt.Sprintf("/submissions/%d/reevaluate", sub.ID), ui.T(ctx, "reevaluate")),
 				}),
 				If(flags.PastesEnabled.Get(ctx) && sub.IsEditor(u), postForm(fmt.Sprintf("/submissions/%d/paste", sub.ID), ui.T(ctx, "create_paste"))),
@@ -91,22 +87,22 @@ func Paste(ctx context.Context, params PastePageParams) Node {
 	return Div(ID("paste-holder"), Attr("hx-select", "#paste-holder"), Attr("hx-get", "/pastes/"+params.Paste.ID),
 		Attr("hx-swap", "outerMorph"), Attr("hx-trigger", pollTrigger(sub)),
 		H1(ui.T(ctx, "paste_title"), Text(" #"+params.Paste.ID)),
-		Div(Class("page-holder"),
-			Aside(Class("page-sidebar lg:order-last"), summary(ctx, sub, params.Paste.Author, params.LanguageFormatter), olderSubs(ctx, params.OlderSubmissions)),
-			Div(Class("page-content-wrapper"), Map(params.SubmissionFiles, func(file *kilonova.SubmissionFile) Node {
+		ui.Page(
+			ui.Sidebar(Class("lg:order-last"), summary(ctx, sub, params.Paste.Author, params.LanguageFormatter), olderSubs(ctx, params.OlderSubmissions)),
+			ui.PageContent(Map(params.SubmissionFiles, func(file *kilonova.SubmissionFile) Node {
 				return code(ctx, sub, file, params.ForceShowCode)
 			})),
 		),
 		scoreBreakdown(ctx, params.SubmissionPageParams),
 		If(params.Paste.IsEditor(user.UserBriefContext(ctx)),
-			Button(Attr("hx-delete", "/pastes/"+params.Paste.ID), Attr("hx-target", "body"), Attr("hx-swap", "outerHTML"), Class("btn btn-red"),
+			ui.Button(ui.Danger, Attr("hx-delete", "/pastes/"+params.Paste.ID), Attr("hx-target", "body"), Attr("hx-swap", "outerHTML"),
 				Attr("hx-confirm", ui.TS(ctx, "pasteDeleteConfirm")), ui.T(ctx, "del_paste")),
 		),
 	)
 }
 
 func olderSubs(ctx context.Context, params *modals.OlderSubmissionsParams) Node {
-	return Iff(params != nil, func() Node { return Div(Class("segment-panel"), modals.OlderSubmissions(ctx, params)) })
+	return Iff(params != nil, func() Node { return ui.Panel(modals.OlderSubmissions(ctx, params)) })
 }
 
 func postForm(action string, label Node) Node {
@@ -125,7 +121,7 @@ func scoreBreakdown(ctx context.Context, params SubmissionPageParams) Node {
 			Subtests: sub.SubTests, Subtasks: sub.SubTasks, ProblemEditor: sub.ProblemEditor, Precision: sub.ScorePrecision, SubType: sub.SubmissionType,
 		})}
 	}
-	return Div(Class("segment-panel"), compileErrorInfo(ctx, sub), tests)
+	return ui.Panel(compileErrorInfo(ctx, sub), tests)
 }
 
 // scoreOutOf renders "earned / max" at the problem's precision.
@@ -147,9 +143,9 @@ type subTaskParams struct {
 
 func subTask(ctx context.Context, params subTaskParams) Node {
 	st := params.SubTask
-	badge := Span(Class("float-right badge"), I(Class("fas fa-cog animate-spin")))
+	badge := ui.Pill(Class("float-right"), I(Class("fas fa-cog animate-spin")))
 	if st.FinalPercentage != nil {
-		badge = Span(Class("float-right badge score-cell"), Data("score", st.FinalPercentage.String()),
+		badge = ui.Pill(Class("float-right score-cell"), Data("score", st.FinalPercentage.String()),
 			Text(scoreOutOf(*st.FinalPercentage, st.Score, params.Precision)))
 	}
 	return Details(ID(fmt.Sprintf("sub-subtask-%d", st.ID)), Class("list-group-item"), If(params.DefaultOpen, Attr("open")),
@@ -170,16 +166,14 @@ func subTask(ctx context.Context, params subTaskParams) Node {
 
 func subTasks(ctx context.Context, sub *kilonova.FullSubmission, expandedTests bool) Node {
 	return Group{
-		Details(ID("sub-subtasks"), Attr("open"),
-			Summary(H2(Class("inline-block"), ui.T(ctx, "subTasks"))),
+		ui.Collapsible(ui.T(ctx, "subTasks"), ID("sub-subtasks"), Attr("open"),
 			Div(Class("list-group mb-2"), Map(sub.SubTasks, func(st *kilonova.SubmissionSubTask) Node {
 				return subTask(ctx, subTaskParams{
 					SubTask: st, Subtests: sub.SubTests, ProblemEditor: sub.ProblemEditor, Precision: sub.ScorePrecision, DefaultOpen: len(sub.SubTasks) == 1,
 				})
 			})),
 		),
-		Details(ID("expanded-tests"), If(expandedTests, Attr("open")),
-			Summary(H2(Class("inline-block"), ui.T(ctx, "individualTests"))),
+		ui.Collapsible(ui.T(ctx, "individualTests"), ID("expanded-tests"), If(expandedTests, Attr("open")),
 			testTable(ctx, testTableParams{
 				Subtests: sub.SubTests, Subtasks: sub.SubTasks, ProblemEditor: sub.ProblemEditor, Precision: sub.ScorePrecision, SubType: sub.SubmissionType,
 			}),
@@ -204,16 +198,13 @@ func testTable(ctx context.Context, params testTableParams) Node {
 	}
 	slices.SortFunc(subtests, func(a, b *kilonova.SubTest) int { return cmp.Compare(a.VisibleID, b.VisibleID) })
 
-	return Table(Classes{"kn-table": true, "default-background": params.Subtask != nil, "mb-2": true},
-		THead(Tr(
-			Th(Class("py-2"), Scope("col"), ui.T(ctx, "id")),
-			Th(Scope("col"), ui.T(ctx, "time")),
-			Th(Scope("col"), ui.T(ctx, "memory")),
-			Th(Scope("col"), ui.T(ctx, "verdict")),
-			If(classic, Th(Scope("col"), ui.T(ctx, "score"))),
-			If(classic && len(params.Subtasks) > 0, Th(Scope("col"), ui.T(ctx, "subTasks"))),
-			If(params.ProblemEditor, Th(Scope("col"), ui.T(ctx, "output"))),
-		)),
+	return ui.Table(ui.Compact, If(params.Subtask != nil, Class("default-background")),
+		ui.TableHead(
+			ui.T(ctx, "id"), ui.T(ctx, "time"), ui.T(ctx, "memory"), ui.T(ctx, "verdict"),
+			If(classic, ui.T(ctx, "score")),
+			If(classic && len(params.Subtasks) > 0, ui.T(ctx, "subTasks")),
+			If(params.ProblemEditor, ui.T(ctx, "output")),
+		),
 		TBody(Map(subtests, func(st *kilonova.SubTest) Node { return testRow(ctx, params, st) })),
 	)
 }
@@ -244,8 +235,8 @@ func testRow(ctx context.Context, params testTableParams, st *kilonova.SubTest) 
 		cells = Group{Td(), Td(), Td(Div(Class("fas fa-spinner animate-spin"), Role("status")), Text(" "), ui.T(ctx, "waiting")), If(classic, dash)}
 	}
 
-	return Tr(Class("kn-table-row"),
-		Th(Class("py-1"), Scope("row"), ID(fmt.Sprintf("test-%d", st.VisibleID)), Text(strconv.Itoa(st.VisibleID))),
+	return Tr(
+		Th(Scope("row"), ID(fmt.Sprintf("test-%d", st.VisibleID)), Text(strconv.Itoa(st.VisibleID))),
 		cells,
 		Iff(classic && len(params.Subtasks) > 0, func() Node {
 			var ids []string
@@ -266,16 +257,15 @@ func compileErrorInfo(ctx context.Context, sub *kilonova.FullSubmission) Node {
 		msg = *sub.CompileMessage
 	}
 	pre := func(text string) Node { return Pre(Class("mb-2"), Style("word-break: break-all;"), Text(text)) }
-	summary := Summary(H2(Class("inline-block"), ui.T(ctx, "compileMsg")))
 
 	if sub.CompileError != nil && *sub.CompileError {
 		return Group{
 			H2(ui.T(ctx, "compileErr")),
-			Details(ID("compile-error-details"), Attr("open"), summary, pre(cmp.Or(msg, "No compilation message available"))),
+			ui.Collapsible(ui.T(ctx, "compileMsg"), ID("compile-error-details"), Attr("open"), pre(cmp.Or(msg, "No compilation message available"))),
 		}
 	}
 	if msg != "" {
-		return Details(ID("compile-error-details"), summary, pre(msg))
+		return ui.Collapsible(ui.T(ctx, "compileMsg"), ID("compile-error-details"), pre(msg))
 	}
 	return nil
 }
@@ -283,7 +273,7 @@ func compileErrorInfo(ctx context.Context, sub *kilonova.FullSubmission) Node {
 // summary is the submission info table. pasteAuthor adds "shared by" rows on paste pages.
 func summary(ctx context.Context, sub *kilonova.FullSubmission, pasteAuthor *kilonova.UserBrief, langFmt func(string) string) Node {
 	row := func(key string, value ...Node) Node {
-		return Tr(Class("kn-table-simple-border"), Td(Class("kn-table-cell"), ui.T(ctx, key)), Td(Class("kn-table-cell"), Group(value)))
+		return Tr(Td(ui.T(ctx, key)), Td(Group(value)))
 	}
 	dashOr := func(v float64, format func() string) Node {
 		if v == -1 {
@@ -298,9 +288,9 @@ func summary(ctx context.Context, sub *kilonova.FullSubmission, pasteAuthor *kil
 	graded := sub.Status == kilonova.StatusFinished || sub.Status == kilonova.StatusReevaling
 	u := user.UserBriefContext(ctx)
 
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "info")),
-		Table(Class("kn-table"), TBody(
+		ui.Table(TBody(
 			Iff(pasteAuthor != nil, func() Node {
 				return Group{
 					row("shared_by", A(Href("/profile/"+pasteAuthor.Name), Text(pasteAuthor.Name))),
@@ -311,8 +301,8 @@ func summary(ctx context.Context, sub *kilonova.FullSubmission, pasteAuthor *kil
 			row("problemSingle", A(Href(problemURL), Text(sub.Problem.Name))),
 			row("uploadDate", ui.ServerTimestamp(sub.CreatedAt)),
 			If(graded && sub.SubmissionType == kilonova.EvalTypeClassic,
-				row("score", Span(Class("badge-lite font-bold score-cell"), Data("score", sub.Score.String()), ui.Score(sub.Problem, &sub.Score, false)))),
-			If(graded && sub.SubmissionType != kilonova.EvalTypeClassic, row("verdict", Span(Class("badge-lite font-bold"), icpcVerdict(ctx, sub)))),
+				row("score", ui.Badge(Class("score-cell"), Data("score", sub.Score.String()), ui.Score(sub.Problem, &sub.Score, false)))),
+			If(graded && sub.SubmissionType != kilonova.EvalTypeClassic, row("verdict", ui.Badge(icpcVerdict(ctx, sub)))),
 			If(graded, row("time", dashOr(sub.MaxTime, func() string { return fmt.Sprint(math.Floor(sub.MaxTime*1000)) + " ms" }))),
 			If(graded, row("memory", dashOr(float64(sub.MaxMemory), func() string { return humanize.IBytes(uint64(sub.MaxMemory * 1024)) }))),
 			If(sub.Problem.DefaultPoints.IsPositive(), row("defaultPoints", Text(sub.Problem.DefaultPoints.String()))),
@@ -339,16 +329,16 @@ func icpcVerdict(ctx context.Context, sub *kilonova.FullSubmission) Node {
 }
 
 func showCodePrompt(ctx context.Context) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "showSourceCodeQ")),
 		P(Class("mb-4"), ui.T(ctx, "showSourceCodeExpl")),
-		A(Class("inline-block btn btn-blue mx-auto"), Href("?forceCode=1"), ui.T(ctx, "showSourceCodeBtn")),
+		ui.LinkButton("?forceCode=1", Class("inline-block mx-auto"), ui.T(ctx, "showSourceCodeBtn")),
 	)
 }
 
 func downloadLink(ctx context.Context, sub *kilonova.FullSubmission) Node {
 	return Div(Class("block my-2"),
-		A(Href(fmt.Sprintf("/submissions/%d/download", sub.ID)), Class("btn btn-blue text-semibold text-lg"), ui.T(ctx, "download")),
+		ui.LinkButton(fmt.Sprintf("/submissions/%d/download", sub.ID), Class("text-lg"), ui.T(ctx, "download")),
 	)
 }
 
@@ -360,7 +350,7 @@ func outputOnlyCode(ctx context.Context, sub *kilonova.FullSubmission, file *kil
 	if !sub.CodeTrulyVisible {
 		return showCodePrompt(ctx)
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "sourceCode"), Text(" ("), Code(Text(file.Filename)), Text(")")),
 		downloadLink(ctx, sub),
 	)
@@ -374,7 +364,7 @@ func code(ctx context.Context, sub *kilonova.FullSubmission, file *kilonova.Subm
 	if !forceShow && !sub.CodeTrulyVisible {
 		return showCodePrompt(ctx)
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "sourceCode"), Text(" ("), Code(Text(file.Filename)), Text("):")),
 		syntaxHighlight(file.Data, sub.Language),
 		downloadLink(ctx, sub),

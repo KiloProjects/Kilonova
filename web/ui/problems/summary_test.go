@@ -26,9 +26,9 @@ func TestInfoSidebar(t *testing.T) {
 	})
 	t.Run("viewers and visibility only for editors", func(t *testing.T) {
 		p := &InfoParams{Problem: pb(""), Editors: []*kilonova.UserBrief{alice}, Viewers: []*kilonova.UserBrief{bob}}
-		uitest.NotContains(t, uitest.Render(t, InfoSidebar(base, p)), "bg-red-700", `href="/profile/bob"`)
+		uitest.NotContains(t, uitest.Render(t, InfoSidebar(base, p)), "Unpublished", `href="/profile/bob"`)
 		p.IsEditor = true
-		uitest.Contains(t, uitest.Render(t, InfoSidebar(base, p)), "bg-red-700", `href="/profile/bob"`)
+		uitest.Contains(t, uitest.Render(t, InfoSidebar(base, p)), "Unpublished", `href="/profile/bob"`)
 	})
 	t.Run("tags split by author and start open only when solved", func(t *testing.T) {
 		got := uitest.Render(t, InfoSidebar(base, &InfoParams{Problem: pb(""), Tags: tags}))

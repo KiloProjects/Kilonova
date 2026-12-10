@@ -70,6 +70,13 @@ func (rt *Web) adminFlashes(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (rt *Web) uiCatalog(w http.ResponseWriter, r *http.Request) {
+	rt.runLayout(w, r, &LayoutParams{
+		Title:   kilonova.GetText(util.Language(r), "panel.ui_catalog"),
+		Content: g.Group{adminviews.Tabs(r.Context(), "/admin/ui"), adminviews.Catalog(r.Context())},
+	})
+}
+
 func (rt *Web) userGen(w http.ResponseWriter, r *http.Request) {
 	rt.runLayout(w, r, &LayoutParams{
 		Title:   kilonova.GetText(util.Language(r), "user_gen.title"),

@@ -70,6 +70,6 @@ func listSummary(ctx context.Context, p ListGroupParams, id int, title string, n
 	}
 	return Group{
 		Span(Text(title+" "), A(Href(fmt.Sprintf("/problem_lists/%d", id)), Textf("(#%d)", id))),
-		If(badge != nil, Group{Text(" "), Span(Class("float-right badge"), badge)}),
+		If(badge != nil, Group{Text(" "), ui.Pill(Class("float-right"), badge)}),
 	}
 }

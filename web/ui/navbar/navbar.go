@@ -21,7 +21,7 @@ func View(ctx context.Context, viewAllSubs bool, reqPath string) Node {
 	u := user.UserBriefContext(ctx)
 
 	return Group{
-		Header(Class("segment-panel my-1 text-2xl md:flex md:justify-between md:px-5 md:py-3 md:items-center"),
+		ui.PanelAs(Header, Class("my-1 text-2xl md:flex md:justify-between md:px-5 md:py-3 md:items-center"),
 			Div(Class("flex items-center justify-between px-4 py-3 md:p-0"),
 				Div(Class("inline-block"),
 					A(Class("roboto h-8 black-anchor"), Href("/"), Text(flags.NavbarBranding.Get(ctx))),

@@ -17,8 +17,8 @@ func TestStatementEditor(t *testing.T) {
 			Variant:   &kilonova.StatementVariant{Language: "en", Format: "md"},
 			APIPrefix: "/problem/3",
 		}))
-		uitest.Contains(t, got, `id="attID" value="-1"`, `<option value="en" selected>`, `const apiPrefix = "/problem/3";`, `id="private_checkbox" type="checkbox">`)
-		uitest.NotContains(t, got, "variantDiv")
+		uitest.Contains(t, got, `id="attID" value="-1"`, `<option value="en" selected>`, `const apiPrefix = "/problem/3";`, `id="private_checkbox"`)
+		uitest.NotContains(t, got, "variantDiv", `id="private_checkbox" checked`)
 	})
 	t.Run("script values are JSON and can't break out of the script", func(t *testing.T) {
 		got := uitest.Render(t, StatementEditor(ctx, StatementEditorParams{
@@ -34,7 +34,7 @@ func TestStatementEditor(t *testing.T) {
 			Variants: vs, Variant: vs[0], Data: "</textarea>",
 			Att: &kilonova.Attachment{ID: 9, Private: true}, APIPrefix: "/p",
 		}))
-		uitest.Contains(t, got, `id="attID" value="9"`, `id="private_checkbox" type="checkbox" checked>`, "&lt;/textarea&gt;",
+		uitest.Contains(t, got, `id="attID" value="9"`, `id="private_checkbox" checked`, "&lt;/textarea&gt;",
 			`href="?pref_lang=ro&amp;pref_type=short" data-type="short" data-lang="ro"`, "#variantDiv {display: none}", " (Private)")
 		uitest.NotContains(t, got, "PDF")
 	})
@@ -52,8 +52,8 @@ func TestAttachmentEditor(t *testing.T) {
 		got := uitest.Render(t, AttachmentEditor(ctx, AttachmentEditorParams{Attachments: atts, Problem: &kilonova.Problem{ID: 7}, Updaters: users, APIPrefix: "/problem/7"}))
 		uitest.Contains(t, got, `<kn-att-name pbid="7" attid="1" orgname="statement-ro.pdf" editable="true">`,
 			`onclick="transcribeStatement(&#34;statement-ro.pdf&#34;)"`, `onclick="toggleEdit(2)"`,
-			`orgname="a&#34;&lt;b&gt;"`, `id="visible-att-1" type="checkbox" checked>`,
-			`<a href="/profile/alice">`, `<td class="kn-table-cell">-</td>`, `timestamp="1000"`,
+			`orgname="a&#34;&lt;b&gt;"`, `id="visible-att-1" checked`,
+			`<a href="/profile/alice">`, `<td>-</td>`, `timestamp="1000"`,
 			`const apiPrefix = "/problem/7";`)
 		uitest.NotContains(t, got, "ERROR", "postid", "noAttachments")
 	})
@@ -65,6 +65,6 @@ func TestAttachmentEditor(t *testing.T) {
 	t.Run("empty", func(t *testing.T) {
 		got := uitest.Render(t, AttachmentEditor(ctx, AttachmentEditorParams{}))
 		uitest.Contains(t, got, "ERROR")
-		uitest.NotContains(t, got, `id="row-att-`, "kn-table my-2")
+		uitest.NotContains(t, got, `id="row-att-`, "<table")
 	})
 }

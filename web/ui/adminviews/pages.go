@@ -55,20 +55,17 @@ func Panel(ctx context.Context, params PanelParams) Node {
 	}
 	return Group{
 		H1(ui.T(ctx, "panel.admin")),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "changeRoles"), Text(":")),
-			Label(Class("block"),
-				Span(Class("form-label"), ui.T(ctx, "username"), Text(":")), Text(" "),
-				Input(Class("form-input my-1 block"), Type("text"), ID("userToChange"), Placeholder("AlexVasiluta"), AutoComplete("off")),
-			),
-			Div(Class("my-2 inline-flex"),
-				Button(Type("button"), Class("btn-blue font-bold py-2 px-4 rounded-l-sm"), Attr("onclick", "setFormAdmin(true)"), ui.T(ctx, "makeAdmin")), Text(" "),
-				Button(Type("button"), Class("btn-blue font-bold py-2 px-4 rounded-r-sm"), Attr("onclick", "setFormProposer(true)"), ui.T(ctx, "makeProposer")),
+			ui.Field(ui.T(ctx, "username"), ui.Input(Class("my-1"), Type("text"), ID("userToChange"), Placeholder("AlexVasiluta"), AutoComplete("off"))),
+			ui.ButtonRow(Class("my-2"),
+				ui.Button(Attr("onclick", "setFormAdmin(true)"), ui.T(ctx, "makeAdmin")),
+				ui.Button(Attr("onclick", "setFormProposer(true)"), ui.T(ctx, "makeProposer")),
 			),
 		),
 		Script(Raw(rolesJS)),
 		// role_lists is re-fetched with htmx after a role change; the morph swap keeps <details> open state.
-		Div(ID("role_lists"), Class("segment-panel"),
+		ui.Panel(ID("role_lists"),
 			ui.UserList(ctx, ui.UserListParams{ID: "admin-group", Title: ui.T(ctx, "admins"), Users: params.Admins, Action: remove("setAdmin")}),
 			ui.UserList(ctx, ui.UserListParams{ID: "proposer-group", Title: ui.T(ctx, "proposers"), Users: params.Proposers, Action: remove("setProposer")}),
 		),
@@ -80,7 +77,7 @@ func Panel(ctx context.Context, params PanelParams) Node {
 
 // flagSection renders one flag kind under its heading.
 func flagSection(ctx context.Context, key string, n int, items Node) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H3(ui.T(ctx, key)),
 		Div(Class("mb-2"),
 			items,
@@ -101,13 +98,10 @@ func jsonList[T any](vals []T) string {
 // UserGen is the admin account generator form.
 func UserGen(ctx context.Context, defaultLang string) Node {
 	field := func(key, id, typ string, extra ...Node) Node {
-		return Label(Class("block my-2"),
-			Span(Class("form-label"), ui.T(ctx, key), Text(":")), Text(" "),
-			Input(ID(id), Class("form-input"), Type(typ), Group(extra)),
-		)
+		return ui.Field(ui.T(ctx, key), ui.Input(ID(id), Type(typ), Group(extra)))
 	}
 	off := AutoComplete("off")
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(ui.T(ctx, "user_gen.title")),
 		P(Class("text-muted"), ui.T(ctx, "user_gen.optional_fields")),
 		Form(ID("userGenForm"), AutoComplete("off"),
@@ -116,34 +110,26 @@ func UserGen(ctx context.Context, defaultLang string) Node {
 			field("email", "email", "email", off),
 			field("password", "password", "password", AutoComplete("new-password")),
 			field("contestID", "contestID", "number", off),
-			Label(Class("block mb-2"),
-				Span(Class("form-label"), ui.T(ctx, "displayLang"), Text(":")), Text(" "),
-				Select(ID("langSelect"), Class("form-select"),
+			ui.Field(ui.T(ctx, "displayLang"),
+				ui.Select(ID("langSelect"),
 					Option(Value("ro"), If(defaultLang == "ro", Selected()), Text("🇷🇴 Română")),
 					Option(Value("en"), If(defaultLang == "en", Selected()), Text("🇬🇧 English")),
 				),
 			),
-			Details(Class("segment-panel"),
-				Summary(H2(Class("inline-block"), ui.T(ctx, "advancedOptions"))),
-				Label(Class("block my-2"),
-					Span(Class("form-label block"), ui.T(ctx, "createBio"), Text(": ")), Text(" "),
-					Textarea(ID("bio"), Class("form-textarea")),
-				),
-				Div(Class("block mb-2"),
-					Label(Class("inline-flex items-center text-lg"),
-						Input(Class("form-checkbox"), ID("pwd_mail_enable"), Type("checkbox"), off), Text(" "),
-						Span(Class("ml-2"), ui.T(ctx, "user_gen.password_by_mail")),
-					),
-				),
+			ui.CollapsiblePanel(ui.T(ctx, "advancedOptions"),
+				ui.Field(ui.T(ctx, "createBio"), ui.Textarea(ID("bio"), Class("block"))),
+				ui.Checkbox(ui.T(ctx, "user_gen.password_by_mail"), ID("pwd_mail_enable"), off),
 				field("user_gen.password_mail_address", "pwd_email_address", "email"),
 				field("user_gen.password_mail_subject", "pwd_email_subject", "text"),
 			),
-			Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "button.create")),
+			ui.SubmitButton(ui.T(ctx, "button.create")),
 		),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "user_gen.created_accounts")),
 			P(Class("text-muted"), ui.T(ctx, "user_gen.created_accounts_info")),
 			Div(ID("output")),
+			// user_gen.js clones this for each created account
+			Template(ID("outputRow"), ui.Panel(Class("reset-list my-2"))),
 		),
 		Script(Raw(userGenJS)),
 	)
@@ -155,23 +141,22 @@ type AuditLogParams struct {
 }
 
 func AuditLog(ctx context.Context, params AuditLogParams) Node {
-	cell := func(children ...Node) Node { return Td(Class("text-center px-2 py-1"), Group(children)) }
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(ui.T(ctx, "panel.audit_log")),
 		params.Pagination,
-		Table(Class("kn-table mt-4"),
+		ui.Table(ui.Compact, Class("mt-4"),
 			THead(Tr(
-				Th(Scope("col"), Class("w-12 text-center px-4 py-2"), ui.T(ctx, "id")),
+				Th(Scope("col"), Class("w-12"), ui.T(ctx, "id")),
 				Th(Scope("col"), ui.T(ctx, "author")),
 				Th(Scope("col"), ui.T(ctx, "text")),
 				Th(Scope("col"), ui.T(ctx, "logDate")),
 			)),
 			TBody(Map(params.Logs, func(l *kilonova.AuditLog) Node {
-				return Tr(Class("kn-table-row"),
-					Th(Scope("row"), Class("text-center px-2 py-1"), Text(strconv.Itoa(l.ID))),
-					cell(logAuthor(ctx, l)),
-					cell(Text(l.Message)),
-					cell(ui.ServerTimestamp(l.LogTime)),
+				return Tr(
+					Th(Scope("row"), Text(strconv.Itoa(l.ID))),
+					Td(logAuthor(ctx, l)),
+					Td(Text(l.Message)),
+					Td(ui.ServerTimestamp(l.LogTime)),
 				)
 			})),
 		),
@@ -210,31 +195,29 @@ type DebugParams struct {
 func Debug(ctx context.Context, params DebugParams) Node {
 	return Group{
 		H1(ui.T(ctx, "debug_info")),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "actions")),
-			Div(Class("block my-2"),
-				Button(Class("btn btn-blue font-bold mr-2"), Attr("onclick", "resetSubs()"), ui.T(ctx, "resetSubs")), Text(" "),
-				Button(Class("btn btn-blue font-bold mr-2"), Attr("onclick", "mdCacheWarmup()"), ui.T(ctx, "mdCacheWarmup")),
+			ui.ButtonRow(Class("my-2"),
+				ui.Button(Attr("onclick", "resetSubs()"), ui.T(ctx, "resetSubs")),
+				ui.Button(Attr("onclick", "mdCacheWarmup()"), ui.T(ctx, "mdCacheWarmup")),
 			),
 			Script(Raw(debugJS)),
 		),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "buckets")),
 			Div(Class("grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4"), Map(params.BucketStats, func(b *datastore.BucketStats) Node {
 				return bucketCard(ctx, b)
 			})),
 		),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "metrics")),
-			Table(Class("kn-table table-fixed"),
-				THead(Tr(
-					Th(Class("kn-table-cell w-1/2"), ui.T(ctx, "name")),
-					Th(Class("kn-table-cell w-1/2"), ui.T(ctx, "value")),
-				)),
+			// table-fixed splits the two columns evenly.
+			ui.Table(ui.Compact, Class("table-fixed"),
+				ui.TableHead(ui.T(ctx, "name"), ui.T(ctx, "value")),
 				TBody(Map(params.Metrics, func(m *Metric) Node {
-					return Tr(Class("kn-table-row"),
-						Th(Class("kn-table-cell"), Details(Summary(Text(m.Name)), Text(m.Description))),
-						Td(Class("kn-table-cell"), Text(metricValue(m))),
+					return Tr(
+						Th(Details(Summary(Text(m.Name)), Text(m.Description))),
+						Td(Text(metricValue(m))),
 					)
 				})),
 			),
@@ -257,7 +240,7 @@ func bucketCard(ctx context.Context, b *datastore.BucketStats) Node {
 	// JSON-encode the name so it is a valid JS string literal inside the handler attribute.
 	jsName, _ := json.Marshal(b.Name)
 	call := func(fn string) Node { return Attr("onclick", fn+"("+string(jsName)+")") }
-	return Div(Class("segment-panel reset-list"),
+	return ui.Panel(Class("reset-list"),
 		H3(Text(cases.Title(language.English).String(b.Name))),
 		Ul(
 			Li(ui.T(ctx, "objectCount"), Text(": "+strconv.Itoa(b.NumItems))),
@@ -269,10 +252,10 @@ func bucketCard(ctx context.Context, b *datastore.BucketStats) Node {
 				A(call("refreshBucket"), Href("#"), I(Class("fas fa-arrows-rotate"))), Text(" "),
 			),
 		),
-		Div(Class("mt-2"),
+		ui.ButtonRow(Class("mt-2"),
 			If(!b.Persistent && (b.MaxSize > 1024 || b.MaxTTL != 0),
-				Button(Class("btn btn-red font-bold mr-2"), call("evictBucket"), ui.T(ctx, "evictBucket"))),
-			If(b.Cache, Button(Class("btn btn-red font-bold mr-2"), call("cleanBucket"), ui.T(ctx, "clearCache"))),
+				ui.Button(ui.Danger, call("evictBucket"), ui.T(ctx, "evictBucket"))),
+			If(b.Cache, ui.Button(ui.Danger, call("cleanBucket"), ui.T(ctx, "clearCache"))),
 		),
 	)
 }
@@ -280,51 +263,38 @@ func bucketCard(ctx context.Context, b *datastore.BucketStats) Node {
 // GraderInfo lists the grader's languages. It is visible to everyone, not just admins.
 func GraderInfo(ctx context.Context, langs []*sudoapi.GraderLanguage) Node {
 	return Group{
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H1(ui.T(ctx, "compilerVersions")),
-			Table(Class("kn-table"),
-				THead(Tr(
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "languageName")),
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "compileCommand")),
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "compilerVersion")),
-				)),
+			ui.Table(
+				ui.TableHead(ui.T(ctx, "languageName"), ui.T(ctx, "compileCommand"), ui.T(ctx, "compilerVersion")),
 				TBody(Map(langs, func(l *sudoapi.GraderLanguage) Node {
-					return Tr(Class("kn-table-row"),
-						Th(Class("kn-table-cell"), Scope("row"), Text(l.Name)),
-						Td(Class("kn-table-cell"), Scope("row"), Code(Text(l.Command))),
-						Td(Class("kn-table-cell"), Scope("row"), Code(Text(l.Version))),
+					return Tr(
+						Th(Scope("row"), Text(l.Name)),
+						Td(Scope("row"), Code(Text(l.Command))),
+						Td(Scope("row"), Code(Text(l.Version))),
 					)
 				})),
 			),
 		),
-		Div(Class("segment-panel"), Text("Note: Page still WIP")),
+		ui.Panel(Text("Note: Page still WIP")),
 	}
 }
 
 // ContestGen is the bulk contest account generator: it uploads a profiles bundle and downloads the results as a zip.
 func ContestGen(ctx context.Context) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(ui.T(ctx, "contest_gen.title")),
 		P(Class("text-muted"), ui.T(ctx, "contest_gen.description")),
 		Form(Method("post"), Action("/admin/contest_gen"), EncType("multipart/form-data"),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "contest_gen.bundle"), Text(":")), Text(" "),
-				Input(Class("form-input"), Type("file"), Name("bundle"), Accept(".json,application/json"), Required()),
-			),
-			Label(Class("inline-flex items-center text-lg my-2"),
-				Input(Class("form-checkbox"), Type("checkbox"), Name("dryRun"), Value("1")),
-				Span(Class("ml-2"), ui.T(ctx, "contest_gen.dry_run")),
-			),
-			Div(Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "contest_gen.submit"))),
+			ui.Field(ui.T(ctx, "contest_gen.bundle"), ui.Input(Type("file"), Name("bundle"), Accept(".json,application/json"), Required())),
+			ui.Checkbox(ui.T(ctx, "contest_gen.dry_run"), Name("dryRun"), Value("1")),
+			Div(ui.SubmitButton(ui.T(ctx, "contest_gen.submit"))),
 		),
 		H2(Class("mt-4"), ui.T(ctx, "contest_gen.pdf_title")),
 		P(Class("text-muted"), ui.T(ctx, "contest_gen.pdf_description")),
 		Form(Method("post"), Action("/admin/contest_gen/pdf"), EncType("multipart/form-data"),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "contest_gen.pdf_csv"), Text(":")), Text(" "),
-				Input(Class("form-input"), Type("file"), Name("csv"), Accept(".csv,text/csv"), Required()),
-			),
-			Div(Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "contest_gen.pdf_submit"))),
+			ui.Field(ui.T(ctx, "contest_gen.pdf_csv"), ui.Input(Type("file"), Name("csv"), Accept(".csv,text/csv"), Required())),
+			Div(ui.SubmitButton(ui.T(ctx, "contest_gen.pdf_submit"))),
 		),
 	)
 }

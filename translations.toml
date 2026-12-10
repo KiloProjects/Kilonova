@@ -642,6 +642,10 @@ ro = "Registru acțiuni"
 en = "Debugging Panel"
 ro = "Panou Debugging"
 
+[panel.ui_catalog]
+en = "UI Catalog"
+ro = "Catalog UI"
+
 [panel.review]
 en = "Problem approval"
 ro = "Aprobare probleme"

@@ -35,8 +35,8 @@ type SessionDeviceEntry struct {
 
 func Sessions(ctx context.Context, params SessionsParams) Node {
 	return Group{
-		P(Class("text-muted text-sm"), ui.T(ctx, "session_mgmt_wip")),
-		Div(Class("segment-panel"),
+		ui.Help(ui.T(ctx, "session_mgmt_wip")),
+		ui.Panel(
 			H1(ui.T(ctx, "manage_sessions")),
 			params.Pagination,
 			Map(params.Sessions, func(s *SessionEntry) Node { return session(ctx, params.IsAdmin, s) }),
@@ -46,7 +46,7 @@ func Sessions(ctx context.Context, params SessionsParams) Node {
 
 func session(ctx context.Context, isAdmin bool, s *SessionEntry) Node {
 	item := func(key string, val ...Node) Node { return Li(ui.T(ctx, key), Text(": "), Group(val)) }
-	return Div(Class("segment-panel reset-list"),
+	return ui.Panel(Class("reset-list"),
 		Ul(
 			If(isAdmin, item("id", Code(Text(s.ID)))),
 			item("created_at", ui.ServerTimestamp(s.CreatedAt)),

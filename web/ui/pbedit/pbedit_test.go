@@ -2,6 +2,7 @@ package pbedit
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,7 +58,7 @@ func TestGeneral(t *testing.T) {
 		pb2 := *pb
 		pb2.ReviewRequestedAt = &at
 		p.Problem = &pb2
-		uitest.Contains(t, uitest.Render(t, General(ctx, p)), `id="review_request_btn" disabled`, `<server-timestamp timestamp="1234">`)
+		uitest.Contains(t, uitest.Render(t, General(ctx, p)), `class="block my-2 btn" id="review_request_btn" disabled`, `<server-timestamp timestamp="1234">`)
 	})
 	t.Run("optional sidebar sections", func(t *testing.T) {
 		got := uitest.Render(t, General(ctx, params()))
@@ -98,7 +99,7 @@ func TestTests(t *testing.T) {
 	})
 	t.Run("add page", func(t *testing.T) {
 		got := uitest.Render(t, TestAdd(ctx, TestsParams{Problem: pb, Topbar: topbar(pb, "tests", -1), Tests: tests, NextVID: 3}))
-		uitest.Contains(t, got, `id="vID" type="number" class="form-input" value="3"`, `class="list-group-item col-span-full list-group-selected"`, `"/problem/7/update/addTest"`)
+		uitest.Contains(t, got, `id="vID" type="number" value="3"`, `class="list-group-item col-span-full list-group-selected"`, `"/problem/7/update/addTest"`)
 	})
 	t.Run("edit page compares against the original only when truncated", func(t *testing.T) {
 		p := TestsParams{Problem: pb, Topbar: topbar(pb, "tests", 40), Tests: tests, Test: tests[0],
@@ -118,20 +119,23 @@ func TestSubtasks(t *testing.T) {
 
 	t.Run("index lists test associations", func(t *testing.T) {
 		got := uitest.Render(t, SubtaskIndex(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", -2), Subtasks: sts, Tests: tests}))
-		uitest.Contains(t, got, `<td class="kn-table-cell">1, 2</td>`, `<td class="kn-table-cell">1</td>`, `id="row-subtask-6"`, `href="/contests/3/problems/7/edit/subtasks/6"`)
+		uitest.Contains(t, got, `<td>1, 2</td>`, `<td>1</td>`, `id="row-subtask-6"`, `href="/contests/3/problems/7/edit/subtasks/6"`)
 		uitest.NotContains(t, got, "__")
 	})
 	t.Run("index without subtasks or tests", func(t *testing.T) {
 		got := uitest.Render(t, SubtaskIndex(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", -2)}))
-		uitest.NotContains(t, got, `id="row-subtask-`, "kn-table-row")
+		uitest.NotContains(t, got, `id="row-subtask-`, "<table")
 	})
 	t.Run("add page needs tests", func(t *testing.T) {
 		uitest.NotContains(t, uitest.Render(t, SubtaskAdd(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", -1), Subtasks: sts})), `id="subtask-score"`)
-		uitest.Contains(t, uitest.Render(t, SubtaskAdd(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", -1), Tests: tests})), `id="subtask-score"`, `id="pb-test-41" autocomplete="off">`)
+		got := uitest.Render(t, SubtaskAdd(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", -1), Tests: tests}))
+		uitest.Contains(t, got, `id="subtask-score"`, `id="pb-test-41"`)
+		uitest.NotContains(t, got, `autocomplete="off" checked`)
 	})
 	t.Run("edit page checks the subtask's tests", func(t *testing.T) {
 		got := uitest.Render(t, SubtaskEdit(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", 6), Subtasks: sts, Tests: tests, SubTask: sts[1]}))
-		uitest.Contains(t, got, `id="pb-test-40" autocomplete="off" checked`, `id="pb-test-41" autocomplete="off">`, `subtask_id: 6,`, `value="2"`)
+		uitest.Contains(t, got, `id="pb-test-40" autocomplete="off" checked`, `id="pb-test-41"`, `subtask_id: 6,`, `value="2"`)
+		require.Equal(t, 1, strings.Count(got, `autocomplete="off" checked`), "only the subtask's test is checked")
 		empty := &kilonova.SubTask{ID: 9, VisibleID: 3}
 		got = uitest.Render(t, SubtaskEdit(ctx, SubtasksParams{Problem: pb, Topbar: topbar(pb, "subtasks", 9), Tests: tests, SubTask: empty}))
 		uitest.NotContains(t, got, `" checked`)

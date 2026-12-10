@@ -129,10 +129,13 @@ func TestSubmitForm(t *testing.T) {
 
 func TestSubmitPage(t *testing.T) {
 	tb := &problems.TopbarParams{Problem: problem()}
-	uitest.Contains(t, uitest.Render(t, SubmitPage(ctx, SubmitPageParams{Form: SubmitFormParams{Topbar: tb}})), `class="page-content-full-wrapper min-h-0"`)
+	// Without a contest the form takes the full width; in one it sits next to the contest sidebar.
+	got := uitest.Render(t, SubmitPage(ctx, SubmitPageParams{Form: SubmitFormParams{Topbar: tb}}))
+	uitest.Contains(t, got, `page-content-full-wrapper"><form id="sendSubForm"`)
+	uitest.NotContains(t, got, "<aside")
 	tb.Contest = &kilonova.Contest{ID: 1}
-	got := uitest.Render(t, SubmitPage(ctx, SubmitPageParams{Form: SubmitFormParams{Topbar: tb}, ContestSidebar: &contests.SidebarParams{Info: contests.Info{Contest: tb.Contest}}}))
-	uitest.Contains(t, got, `class="page-content-wrapper min-h-0"`, `class="page-sidebar min-h-0"`)
+	got = uitest.Render(t, SubmitPage(ctx, SubmitPageParams{Form: SubmitFormParams{Topbar: tb}, ContestSidebar: &contests.SidebarParams{Info: contests.Info{Contest: tb.Contest}}}))
+	uitest.Contains(t, got, `page-content-wrapper"><form id="sendSubForm"`, `<aside class="min-h-0 page-sidebar">`)
 }
 
 func TestStatistics(t *testing.T) {
@@ -144,7 +147,7 @@ func TestStatistics(t *testing.T) {
 	p := StatisticsParams{Topbar: &problems.TopbarParams{Problem: problem()}, Stats: stats}
 
 	page := uitest.Render(t, Statistics(ctx, p))
-	uitest.Contains(t, page, `<h1>`, `<a href="/submissions/5">250ms</a>`, `<a href="/profile/alice">alice</a>`, "????", `<td class="kn-table-cell">2.</td>`)
+	uitest.Contains(t, page, `<h1>`, `<a href="/submissions/5">250ms</a>`, `<a href="/profile/alice">alice</a>`, "????", `<td>2.</td>`)
 	uitest.NotContains(t, page, "hx-swap-oob", "memory", "codeSize") // empty memory board, zero-size best entry
 
 	modal := uitest.Render(t, StatisticsModal(ctx, p))
@@ -155,12 +158,12 @@ func TestArchive(t *testing.T) {
 	tb := &problems.TopbarParams{Problem: problem(), CanViewTests: true}
 	p := ArchiveParams{Topbar: tb, Settings: &kilonova.ProblemEvalSettings{CheckerName: "checker.cpp"}, Tests: []*kilonova.Test{{ID: 11, VisibleID: 1}}}
 	got := uitest.Render(t, Archive(ctx, p))
-	uitest.Contains(t, got, `method="GET" action="/assets/problem/7/problemArchive"`, `name="tests" value="true" type="checkbox" checked`, "text-sm text-muted", `name="license_ack" value="true" type="checkbox" required`, `href="/assets/problem/7/test/11/input" download`)
+	uitest.Contains(t, got, `method="GET" action="/assets/problem/7/problemArchive"`, `type="checkbox" name="tests" value="true" checked`, "text-sm text-muted", `type="checkbox" name="license_ack" value="true" required`, `href="/assets/problem/7/test/11/input" download`)
 	uitest.NotContains(t, got, "captcha_img", "<script", `name="all_submissions"`, `name="private_attachments"`)
 
 	tb.IsProblemEditor, tb.CanViewTests = true, false
 	p.CaptchaID = "abc"
 	got = uitest.Render(t, Archive(ctx, p))
-	uitest.Contains(t, got, `<input class="form-checkbox" name="all_submissions" value="true" type="checkbox">`, `src="/captcha/abc.png"`, `name="captcha_id" value="abc"`)
+	uitest.Contains(t, got, `<input type="checkbox" name="all_submissions" value="true" class="form-checkbox">`, `src="/captcha/abc.png"`, `name="captcha_id" value="abc"`)
 	uitest.NotContains(t, got, "text-sm text-muted", `name="tests"`)
 }

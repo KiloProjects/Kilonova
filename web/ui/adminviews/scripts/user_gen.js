@@ -37,8 +37,7 @@
                 return
             }
 
-            let output = document.createElement("div")
-            output.classList.add("reset-list", "segment-panel", "my-2")
+            let output = document.getElementById("outputRow").content.firstElementChild.cloneNode(true)
             output.innerHTML = `<ul>
                 <li>User: <a href="/profile/${res.data.user.name}">${res.data.user.name}</a></li>
                 <li>${bundled.getText("password")}: <code>${res.data.password}</code></li>

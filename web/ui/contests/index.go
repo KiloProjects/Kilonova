@@ -30,7 +30,7 @@ func Index(ctx context.Context, p IndexParams) Node {
 		p.Pagination,
 		Div(Class("contest-grid"),
 			Map(p.Contests, func(c Info) Node { return Brief(ctx, c) }),
-			If(len(p.Contests) == 0, Div(Class("segment-panel col-span-full"),
+			If(len(p.Contests) == 0, ui.Panel(Class("col-span-full"),
 				P(ui.T(ctx, "noContests")),
 			)),
 		),
@@ -41,13 +41,13 @@ func Index(ctx context.Context, p IndexParams) Node {
 func Create(ctx context.Context, p TabsParams) Node {
 	return Group{
 		Tabs(ctx, p),
-		Div(Class("segment-panel"), proposer.CreateContestForm(ctx)),
+		ui.Panel(proposer.CreateContestForm(ctx)),
 	}
 }
 
 // Tabs is the contest index tab bar.
 func Tabs(ctx context.Context, p TabsParams) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(ui.T(ctx, "contests")),
 		Div(Class("mt-1"), ui.Tabs(p.Page,
 			ui.Tab{Key: "/contests", Href: "/contests", Label: ui.T(ctx, "contest_index.all")},

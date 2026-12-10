@@ -38,13 +38,12 @@ func OlderSubmissions(ctx context.Context, params *OlderSubmissionsParams) Node 
 	}
 	subs := params.Submissions.Submissions
 
-	return Details(Attr("open"),
-		Summary(H2(Class("inline-block mb-2"), ui.T(ctx, "oldSubs"))),
+	return ui.Collapsible(ui.T(ctx, "oldSubs"), Attr("open"),
 		Div(ID("older_subs"), Attr("hx-select", "#older_subs"), Attr("hx-get", url), Attr("hx-swap", "outerHTML"), Attr("hx-trigger", trigger),
 			Map(subs, func(sub *kilonova.Submission) Node {
 				return A(Href(fmt.Sprintf("/submissions/%d", sub.ID)), Class("black-anchor flex justify-between items-center rounded-sm py-1 px-2 hoverable"),
 					Span(Textf("#%d: ", sub.ID), ui.ServerTimestamp(sub.CreatedAt)),
-					Span(Class("badge-lite text-sm"), submissionStatus(params.Problem, sub)),
+					ui.Badge(submissionStatus(params.Problem, sub)),
 				)
 			}),
 			If(len(subs) == 0, P(Class("px-2"), ui.T(ctx, "noSub"))),
@@ -77,7 +76,7 @@ func seeMore(ctx context.Context, n int) Node {
 }
 
 func ProblemSources(ctx context.Context, problemList *kilonova.ProblemList, problems []*kilonova.ScoredProblem) Node {
-	return Form(ID("change_sources_panel"), Class("segment-panel reset-list"),
+	return ui.FormPanel(ID("change_sources_panel"), Class("reset-list"),
 		Attr("hx-post", fmt.Sprintf("/problem_lists/%d/updateSources", problemList.ID)), Attr("hx-swap", "outerHTML"),
 		H2(ui.T(ctx, "bulk_update_sources")),
 		Ul(
@@ -90,9 +89,8 @@ func ProblemSources(ctx context.Context, problemList *kilonova.ProblemList, prob
 			}),
 			If(len(problems) == 0, Div(ui.T(ctx, "noPbFound"))),
 		),
-		Label(Class("block mb-2"),
-			Span(Class("form-label"), ui.T(ctx, "new_format"), Text(":")), Text(" "),
-			Input(Class("form-input"), ID("new_format"), Name("new_format"), Type("text"), Attr("hx-preserve", "true"),
+		ui.Field(ui.T(ctx, "new_format"),
+			ui.Input(ID("new_format"), Name("new_format"), Type("text"), Attr("hx-preserve", "true"),
 				Value(ui.TS(ctx, "bulk_update_templ", problemList.Title)), Required()),
 		),
 		ui.SubmitButton(ui.T(ctx, "button.update")),

@@ -91,3 +91,13 @@ func TestTabs(t *testing.T) {
 	got := uitest.Render(t, Tabs(enCtx, "/admin/user_gen"))
 	uitest.Contains(t, got, `<a class="p-1 topbar-selected" href="/admin/user_gen">`, `href="/admin/contest_gen"`, `href="/admin/sessions"`, `<a class="p-1" href="/admin">`)
 }
+
+func TestCatalog(t *testing.T) {
+	t.Run("has a section per primitive family", func(t *testing.T) {
+		got := uitest.Render(t, Catalog(enCtx))
+		uitest.Contains(t, got, "<h1>UI Catalog</h1>", "<h2>Buttons</h2>", "<h2>Form fields</h2>", "<h2>Panels and collapsibles</h2>",
+			"<h2>Badges</h2>", "<h2>Alerts</h2>", "<h2>Tables</h2>", "<h2>Page layout</h2>",
+			// the example links point at these
+			`<section id="buttons"`, `<section id="tables"`, `<form onsubmit="return false"`)
+	})
+}

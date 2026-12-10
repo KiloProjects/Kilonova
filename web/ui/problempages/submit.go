@@ -28,39 +28,33 @@ type SubmitFormParams struct {
 func SubmitForm(ctx context.Context, p SubmitFormParams) Node {
 	contestPicker, initiallyContest := submitContestPicker(ctx, p)
 	return Group{
-		Form(Class("segment-panel"), ID("sendSubForm"), AutoComplete("off"),
+		ui.FormPanel(ID("sendSubForm"), AutoComplete("off"),
 			contestPicker,
 			Span(ID("submit_attempts_label"), Classes{"block mb-2 form-label": true, "hidden": !initiallyContest},
 				ui.T(ctx, "remainingAttempts"), Text(": "), Span(ID("submit_attempts"), ui.T(ctx, "loading")),
 			),
-			Label(Class("block mb-2"),
-				Span(Class("form-label"), ui.T(ctx, "language"), Text(":")),
-				Select(ID("sub_language"), Class("form-select"),
+			ui.Field(ui.T(ctx, "language"),
+				ui.Select(ID("sub_language"),
 					Map(p.Languages, func(l language.Lang) Node {
 						return Option(Value(l.InternalName()), If(l.InternalName() == "cpp17", Selected()), Text(l.PrintableName()))
 					}),
 				),
 			),
-			Label(Class("block mb-2"),
-				Span(Class("form-label"), ui.T(ctx, "submit_style"), Text(":")),
-				Select(ID("submit_style"), Class("form-select"), AutoComplete("off"),
+			ui.Field(ui.T(ctx, "submit_style"),
+				ui.Select(ID("submit_style"), AutoComplete("off"),
 					Option(Value("code"), ui.T(ctx, "code_insert")),
 					Option(Value("file"), ui.T(ctx, "file")),
 				),
 			),
 			Div(ID("cm_label"), Class("block mb-2"),
-				Label(ID("filename_label"), Class("block mb-2 hidden"),
-					Span(Class("form-label"), ui.T(ctx, "codeFilename")),
-					Input(Class("form-input"), ID("filename"), Type("text"), Value("Main.java"), AutoComplete("off")),
+				ui.Field(ui.T(ctx, "codeFilename"), ID("filename_label"), Class("hidden"),
+					ui.Input(ID("filename"), Type("text"), Value("Main.java"), AutoComplete("off")),
 					Span(Class("block text-sm text-muted"), Raw(p.FilenameExplanationHTML)),
 				),
 				Textarea(ID("SubArea"), Style("display: none;"), AutoComplete("off"), Aria("hidden", "true")),
 			),
-			Label(ID("file_label"), Class("block mb-2 hidden"),
-				Span(Class("form-label"), ui.T(ctx, "upload_file"), Text(":")),
-				Input(Class("form-input"), ID("submit_file"), Type("file"), AutoComplete("off")),
-			),
-			Button(Type("submit"), Class("btn btn-blue my-2"), ui.T(ctx, "send")),
+			ui.Field(ui.T(ctx, "upload_file"), ID("file_label"), Class("hidden"), ui.Input(ID("submit_file"), Type("file"), AutoComplete("off"))),
+			ui.SubmitButton(Class("my-2"), ui.T(ctx, "send")),
 		),
 		Script(Raw(fmt.Sprintf(submitFormJS, p.Topbar.Problem.ID, ui.JS(p.Topbar.Page), initialAttemptsCall(initiallyContest)))),
 	}
@@ -93,10 +87,7 @@ func submitContestPicker(ctx context.Context, p SubmitFormParams) (Node, bool) {
 	default:
 		options = Group{Option(Value(""), Disabled(), Selected(), ui.T(ctx, "selectContest")), Map(cs, func(c *kilonova.Contest) Node { return option(c, false) })}
 	}
-	return Group{title, Label(Class("block mb-2"),
-		Span(Class("form-label"), ui.T(ctx, "contest"), Text(": ")),
-		Select(ID("sub_contestid"), Class("form-select"), Required(), options),
-	)}, !p.Topbar.FullyVisible
+	return Group{title, ui.Field(ui.T(ctx, "contest"), ui.Select(ID("sub_contestid"), Required(), options))}, !p.Topbar.FullyVisible
 }
 
 func initialAttemptsCall(initiallyContest bool) string {
@@ -114,18 +105,18 @@ type SubmitPageParams struct {
 
 // SubmitPage is the full-page submission form followed by the user's past submissions.
 func SubmitPage(ctx context.Context, p SubmitPageParams) Node {
-	wrapper := "page-content-full-wrapper min-h-0"
+	column := ui.PageFull
 	if p.Form.Topbar.Contest != nil {
-		wrapper = "page-content-wrapper min-h-0"
+		column = ui.PageContent
 	}
 	return Group{
 		problems.Topbar(ctx, p.Form.Topbar),
-		Div(Class("page-holder mb-0"),
-			Div(Class(wrapper), SubmitForm(ctx, p.Form)),
+		ui.Page(Class("mb-0"),
+			column(Class("min-h-0"), SubmitForm(ctx, p.Form)),
 			Iff(p.ContestSidebar != nil, func() Node {
-				return Aside(Class("page-sidebar min-h-0"), contests.Sidebar(ctx, *p.ContestSidebar))
+				return ui.Sidebar(Class("min-h-0"), contests.Sidebar(ctx, *p.ContestSidebar))
 			}),
-			Div(Class("page-content-full-wrapper pt-0"), p.SubViewer),
+			ui.PageFull(Class("pt-0"), p.SubViewer),
 		),
 	}
 }

@@ -21,8 +21,8 @@ type AccessParams struct {
 // Access is the problem's access control page.
 func Access(ctx context.Context, p AccessParams) Node {
 	return Group{page(ctx, p.Topbar,
-		Div(Class("page-content-wrapper"),
-			Div(Class("segment-panel"),
+		ui.PageContent(
+			ui.Panel(
 				H2(ui.T(ctx, "header.edit.access_control")),
 				Div(ID("access_lists"),
 					ui.UserList(ctx, ui.UserListParams{ID: "editors_list", Title: ui.T(ctx, "editors"), Users: p.Editors, Open: true, Action: ui.StripAccessAction(ctx, p.AuthedUserID)}),
@@ -30,18 +30,15 @@ func Access(ctx context.Context, p AccessParams) Node {
 				),
 			),
 		),
-		Aside(Class("page-sidebar"),
-			Div(Class("segment-panel"),
+		ui.Sidebar(
+			ui.Panel(
 				H2(ui.T(ctx, "add_user")),
-				Label(Class("block"),
-					Span(Class("form-label"), ui.T(ctx, "username"), Text(":")),
-					Text(" "),
-					Input(Class("form-input my-1 block"), Type("text"), ID("userToAdd"), Placeholder("AlexVasiluta"), AutoComplete("off")),
+				ui.Field(ui.T(ctx, "username"),
+					ui.Input(Class("my-1"), Type("text"), ID("userToAdd"), Placeholder("AlexVasiluta"), AutoComplete("off")),
 				),
-				Div(Class("mt-2 mb-2 inline-flex"),
-					Button(Type("button"), Class("btn-blue font-bold py-2 px-4 rounded-l-sm"), Attr("onclick", "addEditor()"), ui.T(ctx, "add_editor")),
-					Text(" "),
-					Button(Type("button"), Class("btn-blue font-bold py-2 px-4 rounded-r-sm"), Attr("onclick", "addViewer()"), ui.T(ctx, "add_viewer")),
+				ui.ButtonRow(Class("my-2"),
+					ui.Button(Attr("onclick", "addEditor()"), ui.T(ctx, "add_editor")),
+					ui.Button(Attr("onclick", "addViewer()"), ui.T(ctx, "add_viewer")),
 				),
 			),
 		),

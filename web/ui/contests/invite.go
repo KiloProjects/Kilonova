@@ -35,7 +35,7 @@ func Invite(ctx context.Context, p InviteParams) Node {
 		body = P(ui.T(ctx, "inviteManyRedeems"))
 	default:
 		body = Group{
-			Div(Class("segment-panel"),
+			ui.Panel(
 				H2(Class("font-normal"), ui.T(ctx, "contestInfo")),
 				Div(Class("px-2"),
 					P(ui.T(ctx, "startTime"), Text(": "), ui.ServerTimestamp(c.StartTime)),
@@ -44,11 +44,11 @@ func Invite(ctx context.Context, p InviteParams) Node {
 					If(usacoStyle(c), P(ui.T(ctx, "contest_user_time"), Text(": "+usacoDuration(c)))),
 				),
 			),
-			Button(ID("acceptButton"), Class("my-2 btn btn-blue"), ui.T(ctx, "accept")),
+			ui.Button(ID("acceptButton"), Class("my-2"), ui.T(ctx, "accept")),
 			Script(Raw(fmt.Sprintf(inviteScript, ui.JS(p.Invite.ID), c.ID))),
 		}
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(Class("mb-2"),
 			ui.TRaw(ctx, "header.invitation", html.EscapeString(c.Name)), Text(" "),
 			Iff(p.Inviter != nil, func() Node {

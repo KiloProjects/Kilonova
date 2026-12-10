@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/problems"
 	"github.com/shopspring/decimal"
 	. "maragu.dev/gomponents"
@@ -39,7 +40,7 @@ func script(name string, vars map[string]any) Node {
 func page(ctx context.Context, topbar *problems.TopbarParams, children ...Node) Node {
 	return Group{
 		problems.Topbar(ctx, topbar),
-		Div(Class("page-holder"), Group(children)),
+		ui.Page(Group(children)),
 	}
 }
 

@@ -3,21 +3,28 @@ package static
 import (
 	"context"
 
+	"github.com/KiloProjects/kilonova/web/ui"
 	. "maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
 
 // PrivacyPolicy is the static privacy policy; hostURL is the site's canonical root URL.
 func PrivacyPolicy(_ context.Context, hostURL string) Node {
-	return Group{Raw(privacyHead), A(Href(hostURL), Text(hostURL)), Raw(privacyTail)}
+	return Group{
+		ui.Panel(Class("reset-list"), Raw(privacySummary)),
+		ui.Panel(Class("reset-list"), Raw(privacyHead), A(Href(hostURL), Text(hostURL)), Raw(privacyTail)),
+	}
 }
 
 // TermsOfService is the static terms of service page.
 func TermsOfService(_ context.Context) Node {
-	return Raw(termsOfService)
+	return Group{
+		ui.Panel(Class("reset-list"), Raw(termsSummary)),
+		ui.Panel(Class("reset-list"), Raw(termsOfService)),
+	}
 }
 
-const privacyHead = `<div class="segment-panel reset-list">
+const privacySummary = `
     <h1>Privacy Policy</h1>
     <p><i>Last updated: 14 November 2026</i></p>
 
@@ -34,10 +41,9 @@ const privacyHead = `<div class="segment-panel reset-list">
         <li>Personal data should be relevant to the purposes for which it is to be used, and, to the extent necessary for those purposes, should be accurate, complete, and up-to-date.</li>
         <li>We will make readily available to customers information about our policies and practices relating to the management of personal information.</li>
     </ul>
-</div>
+`
 
-<div class="segment-panel reset-list">
-
+const privacyHead = `
 <h1>Kilonova Privacy Policy</h1>
 
 <p>This Privacy Policy describes how Kilonova (the "Site", "we", "us", or "our") collects, uses, and discloses your personal information when you visit, use our services, or make a purchase from `
@@ -189,9 +195,9 @@ const privacyTail = ` (the "Site") or otherwise communicate with us (collectivel
 
 <p>For the purpose of applicable data protection laws, we are the data controller of your personal information. Our representatives are represented by the admins of this website.</p>
 
-</div>`
+`
 
-const termsOfService = `<div class="segment-panel reset-list">
+const termsSummary = `
     <h1>Terms of Service</h1>
     <p><i>Last updated: 14 November 2026</i></p>
 
@@ -205,9 +211,9 @@ const termsOfService = `<div class="segment-panel reset-list">
         <li>We reserve the right to disqualify people from using the service if they don't fairly use it.</li>
         <li>Be civil. The admins and other people with permissions have the right to take down any content or accounts without warning.</li>
     </ul>
-</div>
+`
 
-<div class="segment-panel reset-list">
+const termsOfService = `
 <h1>Kilonova Terms of Service</h1>
 
 <h2>Overview</h2>

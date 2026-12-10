@@ -25,12 +25,12 @@ func View(ctx context.Context, p ViewParams) Node {
 	c := p.Sidebar.Contest
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"),
-			Div(Class("page-content-wrapper"),
-				If(c.Description != "", Div(Class("segment-panel reset-list enhance-tables statement-content"), Raw(p.DescriptionHTML))),
-				Div(Class("segment-panel"), viewProblems(ctx, p.Sidebar)),
+		ui.Page(
+			ui.PageContent(
+				If(c.Description != "", ui.Panel(Class("reset-list enhance-tables statement-content"), Raw(p.DescriptionHTML))),
+				ui.Panel(viewProblems(ctx, p.Sidebar)),
 			),
-			Aside(Class("page-sidebar"), Sidebar(ctx, p.Sidebar)),
+			ui.Sidebar(Sidebar(ctx, p.Sidebar)),
 		),
 	}
 }
@@ -76,9 +76,9 @@ type PageParams struct {
 func Registrations(ctx context.Context, p PageParams) Node {
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"),
-			Div(Class("page-content-full-wrapper"),
-				Div(Class("segment-panel"),
+		ui.Page(
+			ui.PageFull(
+				ui.Panel(
 					H2(ui.T(ctx, "contest_registrations")),
 					El("kn-contest-registrations", Attr("contestid", strconv.Itoa(p.Contest.ID)),
 						Attr("usacomode", strconv.FormatBool(usacoStyle(p.Contest)))),
@@ -92,11 +92,11 @@ func Registrations(ctx context.Context, p PageParams) Node {
 func Leaderboard(ctx context.Context, p PageParams) Node {
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"),
-			Div(Class("page-content-full"),
+		ui.Page(
+			ui.PageFull(ui.Panel(
 				H2(ui.T(ctx, "leaderboard")),
 				El("kn-leaderboard", Attr("contestid", strconv.Itoa(p.Contest.ID)), Attr("editor", strconv.FormatBool(p.IsEditor))),
-			),
+			)),
 		),
 	}
 }

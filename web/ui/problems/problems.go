@@ -55,9 +55,9 @@ func ProblemListGroup(ctx context.Context, params *ProblemListingParams) Node {
 			return A(Href(url), Class("list-group-item flex justify-between"),
 				Span(Text(pb.Name+" "), If(params.ShowID, Textf("(#%d)", pb.ID))),
 				Div(
-					If(showPublished && pb.IsEditor && pb.Visible, Span(Class("badge badge-green"), ui.T(ctx, "published"))),
-					If(showPublished && pb.IsEditor && !pb.Visible, Span(Class("badge badge-red"), ui.T(ctx, "unpublished"))),
-					If(pb.ScoreUserID != nil, Span(Class("badge"), ui.Score(&pb.Problem, pb.MaxScore, false))),
+					If(showPublished && pb.IsEditor && pb.Visible, ui.Pill(ui.Success, ui.T(ctx, "published"))),
+					If(showPublished && pb.IsEditor && !pb.Visible, ui.Pill(ui.Danger, ui.T(ctx, "unpublished"))),
+					If(pb.ScoreUserID != nil, ui.Pill(ui.Score(&pb.Problem, pb.MaxScore, false))),
 				),
 			)
 		}),

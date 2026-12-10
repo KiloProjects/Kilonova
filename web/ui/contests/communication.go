@@ -27,32 +27,28 @@ func Communication(ctx context.Context, p CommunicationParams) Node {
 	id := strconv.Itoa(p.Contest.ID)
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"),
-			Div(Class("page-content-full-wrapper"),
-				Div(Class("segment-panel"),
+		ui.Page(
+			ui.PageFull(
+				ui.Panel(
 					El("kn-announcements", Attr("contestid", id), Attr("encoded", ui.EncodeJSON(p.Announcements)),
 						Attr("canedit", strconv.FormatBool(p.IsEditor && !p.Contest.Ended()))),
 				),
 				If(p.IsEditor, Group{
-					Form(ID("announcement_create_form"), Class("segment-panel"), AutoComplete("off"),
+					ui.FormPanel(ID("announcement_create_form"), AutoComplete("off"),
 						H2(ui.T(ctx, "create_announcement")),
-						Label(
-							Span(Class("form-label text-base"), ui.T(ctx, "contestAnnouncement"), Text(":")),
-							Textarea(ID("announcement_area"), Class("form-textarea w-full my-2")),
-						),
+						ui.Field(ui.T(ctx, "contestAnnouncement"), ui.Textarea(ID("announcement_area"), Class("w-full my-2"))),
 						ui.SubmitButton(ui.T(ctx, "create")),
 					),
-					Div(Class("segment-panel"),
+					ui.Panel(
 						H2(ui.T(ctx, "received_questions")),
 						El("kn-question-mgr", Attr("contestid", id), Attr("encoded", ui.EncodeJSON(p.AllQuestions))),
 					),
 				}),
 				If(p.CanSubmit, Group{
-					Form(ID("question_submit_form"), Class("segment-panel"), AutoComplete("off"),
+					ui.FormPanel(ID("question_submit_form"), AutoComplete("off"),
 						H2(ui.T(ctx, "ask_question")),
-						Label(
-							Span(Class("form-label text-base"), ui.T(ctx, "question_text"), Text(":")),
-							Textarea(ID("question_area"), Class("form-textarea w-full my-2"), MaxLength(strconv.Itoa(kilonova.MaxContestQuestionLen))),
+						ui.Field(ui.T(ctx, "question_text"),
+							ui.Textarea(ID("question_area"), Class("w-full my-2"), MaxLength(strconv.Itoa(kilonova.MaxContestQuestionLen))),
 						),
 						ui.SubmitButton(ui.T(ctx, "button.add")),
 					),

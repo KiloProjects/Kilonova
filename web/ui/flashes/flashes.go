@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
+	"github.com/KiloProjects/kilonova/web/ui"
 	. "maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
@@ -49,7 +50,7 @@ func Panel(ctx context.Context, f Flash, children ...Node) Node {
 	if IsHidden(ctx, f) {
 		return Group{} // not nil: callers may render it directly or put it in a slice
 	}
-	return Section(Data("flashname", f.name), Class("segment-panel hidden"), Group(children))
+	return ui.PanelAs(Section, Data("flashname", f.name), Class("hidden"), Group(children))
 }
 
 // DismissButton is the close button that dismisses f for this visitor.

@@ -33,8 +33,8 @@ func Edit(ctx context.Context, p EditParams) Node {
 	c := p.Contest
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"),
-			Div(Class("page-content-full-wrapper"),
+		ui.Page(
+			ui.PageFull(
 				settingsForm(ctx, p),
 				problemsForm(ctx, p.Problems),
 				accessControl(ctx, c, p.AuthedUserID),
@@ -54,14 +54,10 @@ func problemsForm(ctx context.Context, pbs []*kilonova.ScoredProblem) Node {
 	for i, pb := range pbs {
 		ids[i] = strconv.Itoa(pb.ID)
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "header.contest.edit_problems")),
 		Form(Class("mb-4"), ID("contest_problems_form"), AutoComplete("off"),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "pbs"), Text(":")),
-				Text(" "),
-				Input(Type("text"), ID("contest_list"), Class("form-input"), Pattern("([0-9]+,?)+"), Value(strings.Join(ids, ","))),
-			),
+			ui.Field(ui.T(ctx, "pbs"), ui.Input(Type("text"), ID("contest_list"), Pattern("([0-9]+,?)+"), Value(strings.Join(ids, ",")))),
 			ui.SubmitButton(ui.T(ctx, "button.update")),
 		),
 	)
@@ -69,57 +65,46 @@ func problemsForm(ctx context.Context, pbs []*kilonova.ScoredProblem) Node {
 
 // accessControl lists editors and testers.
 func accessControl(ctx context.Context, c *kilonova.Contest, authedUserID int) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "header.contest.access_control")),
 		Div(ID("access_lists"),
 			ui.UserList(ctx, ui.UserListParams{ID: "editors_list", Title: ui.T(ctx, "editors"), Users: c.Editors, Open: true, Action: ui.StripAccessAction(ctx, authedUserID)}),
 			ui.UserList(ctx, ui.UserListParams{ID: "testers_list", Title: ui.T(ctx, "testers"), Users: c.Testers, Open: true, Action: ui.StripAccessAction(ctx, authedUserID)}),
 		),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "add_user")),
-			Label(Class("block"),
-				Span(Class("form-label"), ui.T(ctx, "username"), Text(":")),
-				Text(" "),
-				Input(Class("form-input my-1 block"), Type("text"), ID("userToAdd"), Placeholder("AlexVasiluta"), AutoComplete("off")),
+			ui.Field(ui.T(ctx, "username"),
+				ui.Input(Class("my-1"), Type("text"), ID("userToAdd"), Placeholder("AlexVasiluta"), AutoComplete("off")),
 			),
-			Div(Class("mt-2 mb-2 inline-flex"),
-				Button(Type("button"), Class("btn-blue font-bold py-2 px-4 rounded-l-sm"), Attr("onclick", "addEditor()"), ui.T(ctx, "add_editor")),
-				Text(" "),
-				Button(Type("button"), Class("btn-blue font-bold py-2 px-4 rounded-r-sm"), Attr("onclick", "addTester()"), ui.T(ctx, "add_tester")),
+			ui.ButtonRow(Class("my-2"),
+				ui.Button(Attr("onclick", "addEditor()"), ui.T(ctx, "add_editor")),
+				ui.Button(Attr("onclick", "addTester()"), ui.T(ctx, "add_tester")),
 			),
 		),
 	)
 }
 
 func descriptionForm(ctx context.Context, c *kilonova.Contest) Node {
-	return Form(Class("segment-panel"), ID("contest_description_form"), AutoComplete("off"),
+	return ui.FormPanel(ID("contest_description_form"), AutoComplete("off"),
 		H2(Class("inline-block mb-2"), ui.T(ctx, "header.edit.description")),
-		Div(Class("mb-2"), Textarea(ID("contestDesc"), Class("form-textarea"), Text(c.Description))),
+		Div(Class("mb-2"), ui.Textarea(ID("contestDesc"), Text(c.Description))),
 		Div(Class("mb-2"), ui.SubmitButton(ui.T(ctx, "button.update"))),
 	)
 }
 
 func pblistForm(ctx context.Context) Node {
-	return Form(Class("segment-panel"), ID("contest_pblist_form"),
+	return ui.FormPanel(ID("contest_pblist_form"),
 		H2(Class("inline-block mb-2"), ui.T(ctx, "header.contest.create_pblist")),
-		Label(Class("block my-2"),
-			Span(Class("form-label"), ui.T(ctx, "list_parent_id"), Text(":")),
-			Text(" "),
-			Input(ID("cr_pblist_parent_id"), Type("number"), Class("form-input")),
-		),
+		ui.Field(ui.T(ctx, "list_parent_id"), ui.Input(ID("cr_pblist_parent_id"), Type("number"))),
 		ui.SubmitButton(ui.T(ctx, "button.create")),
 	)
 }
 
 func forceRegisterForm(ctx context.Context, contestID int) Node {
 	return Group{
-		Form(Class("segment-panel"), ID("force_register_form"), AutoComplete("off"),
+		ui.FormPanel(ID("force_register_form"), AutoComplete("off"),
 			H2(Class("inline-block mb-2"), ui.T(ctx, "header.contest.force_register")),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "username"), Text(":")),
-				Text(" "),
-				Input(ID("force_register_uname"), Type("text"), Class("form-input"), Required()),
-			),
+			ui.Field(ui.T(ctx, "username"), ui.Input(ID("force_register_uname"), Type("text"), Required())),
 			ui.SubmitButton(ui.T(ctx, "button.add")),
 		),
 		Script(Raw(`

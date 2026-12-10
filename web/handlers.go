@@ -495,7 +495,9 @@ func (rt *Web) statementHTML(r *http.Request, v *kilonova.StatementVariant, empt
 		ui.PDFViewer(assetLink, assets.Asset(r.Context(), "pdf.ts"), linkText).Render(&b)
 		return b.Bytes()
 	default:
-		return fmt.Appendf(nil, `<a class="btn btn-blue" target="_blank" href="%s">%s</a>`, html.EscapeString(assetLink), html.EscapeString(linkText))
+		var b bytes.Buffer
+		ui.LinkButton(assetLink, g.Attr("target", "_blank"), g.Text(linkText)).Render(&b)
+		return b.Bytes()
 	}
 }
 

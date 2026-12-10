@@ -22,7 +22,7 @@ func View(ctx context.Context, prepareDuration time.Duration, renderStart time.T
 	lang := util.LanguageContext(ctx)
 
 	return Group{
-		Footer(Class("segment-panel my-1"),
+		ui.PanelAs(Footer, Class("my-1"),
 			Div(Class("min-h-0 mx-auto"),
 				Div(Class("grid gap-2 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 mb-2 justify-between"),
 					Div(Class("h-auto mb-2"),
@@ -36,7 +36,7 @@ func View(ctx context.Context, prepareDuration time.Duration, renderStart time.T
 							Li(link("/posts", ui.T(ctx, "blogpost.list"))),
 						),
 						Label(Class("block my-2"),
-							Select(ID("sessionLang"), Class("form-select"), AutoComplete("off"),
+							ui.Select(ID("sessionLang"), AutoComplete("off"),
 								Option(Value("ro"), If(lang == "ro", Selected()), Text("🇷🇴 Română")),
 								Option(Value("en"), If(lang == "en", Selected()), Text("🇬🇧 English")),
 							),

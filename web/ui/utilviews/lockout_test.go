@@ -16,9 +16,9 @@ func TestUserLockout(t *testing.T) {
 		return context.WithValue(ctx, user.AuthedUserKey, &kilonova.UserBrief{ID: 2, Name: name})
 	}
 	t.Run("warns users with a valid name", func(t *testing.T) {
-		uitest.Contains(t, uitest.Render(t, UserLockout(as("bob"))), "<strong class=\"text-lg\">bob</strong>", "text-sm text-muted mb-2")
+		uitest.Contains(t, uitest.Render(t, UserLockout(as("bob"))), "<strong class=\"text-lg\">bob</strong>", "the admins may lock your account")
 	})
 	t.Run("doesn't warn legacy invalid names", func(t *testing.T) {
-		uitest.NotContains(t, uitest.Render(t, UserLockout(as("a b"))), "text-sm text-muted mb-2")
+		uitest.NotContains(t, uitest.Render(t, UserLockout(as("a b"))), "the admins may lock your account")
 	})
 }

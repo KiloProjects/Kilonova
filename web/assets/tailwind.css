@@ -358,12 +358,42 @@
 	@apply text-center kn-table-cell-notext;
 }
 
-@utility alert {
-	@apply w-full;
-}
+/* ui.Table: header cells, body rows and cells are styled from the table, so they
+   carry no class. In the components layer a utility on a cell still wins, and the
+   child combinators keep the rules out of a table nested in a cell. */
+@layer components {
+	.kn-table-auto:not(.kn-table-compact) > * > tr > :is(th, td) {
+		@apply kn-table-cell;
+	}
+	.kn-table-compact > * > tr > :is(th, td) {
+		@apply text-center px-2 py-1;
+	}
+	.kn-table-auto > tbody > tr {
+		@apply kn-table-simple hoverable;
+	}
 
-@utility alert-green {
-	@apply bg-green-200;
+	.alert {
+		@apply w-full my-2 px-4 py-2 border rounded-lg;
+		@apply bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600;
+	}
+	.alert-green {
+		@apply bg-green-100 border-green-400 text-green-900;
+		@apply dark:bg-green-950 dark:border-green-700 dark:text-green-100;
+	}
+	.alert-red {
+		@apply bg-red-100 border-red-400 text-red-900;
+		@apply dark:bg-red-950 dark:border-red-700 dark:text-red-100;
+	}
+	.alert-yellow {
+		@apply bg-yellow-100 border-yellow-400 text-yellow-900;
+		@apply dark:bg-yellow-950 dark:border-yellow-700 dark:text-yellow-100;
+	}
+
+	/* ui.Checkbox, ui.Radio: a disabled box mutes its label. */
+	.form-checkbox:disabled + span,
+	.form-radio:disabled + span {
+		@apply text-muted;
+	}
 }
 
 details > summary {
@@ -483,8 +513,16 @@ summary {
 	@apply dark:bg-gray-700! text-gray-600! dark:text-gray-200!;
 }
 
+/* Unlayered, to beat the padding of the forms plugin's own .form-input utility. */
 .form-input {
-	@apply inline-block px-2 py-2 border bg-white text-black;
+	@apply px-2 py-2 border bg-white text-black;
+}
+
+/* Layered, so that block or hidden on a ui.Input wins. */
+@layer components {
+	.form-input {
+		@apply inline-block;
+	}
 }
 
 select.form-select {

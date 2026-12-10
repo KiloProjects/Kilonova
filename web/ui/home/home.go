@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/KiloProjects/kilonova"
@@ -16,7 +15,6 @@ import (
 	"github.com/KiloProjects/kilonova/web/ui/problems"
 	"github.com/shopspring/decimal"
 	. "maragu.dev/gomponents"
-	. "maragu.dev/gomponents/components"
 	. "maragu.dev/gomponents/html"
 )
 
@@ -72,51 +70,51 @@ var MarkdownKeys = []string{
 func Index(ctx context.Context, p Params) Node {
 	md := func(key string) Node { return Raw(p.MD[key]) }
 	return Group{
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H1(Text("Kilonova "+p.Version)),
 			If(p.ShowAnnouncement, P(Class("text-gray-600 dark:text-gray-300 mb-1"),
 				If(p.AnnouncementHTML == "", ui.TRaw(ctx, "announcement")),
 				Raw(p.AnnouncementHTML),
 			)),
 		),
-		Div(Class("page-holder"),
-			Div(Class("page-content-wrapper"),
-				If(p.FeedbackHTML != "", Div(Class("segment-panel"),
+		ui.Page(
+			ui.PageContent(
+				If(p.FeedbackHTML != "", ui.Panel(
 					H2(ui.T(ctx, "feedbackHeader")),
 					Div(Class("mb-1"), Raw(p.FeedbackHTML), Text(" ")),
 				)),
 				contestsPanel(ctx, p, md),
 				If(p.MainPageLogin && !p.Authed, authviews.LoginForm(ctx, "", "", "", false, false)),
 				problemsPanel(ctx, p, md),
-				If(p.ShowLatest && len(p.LatestProblems) > 0, Div(Class("segment-panel"),
+				If(p.ShowLatest && len(p.LatestProblems) > 0, ui.Panel(
 					H2(ui.T(ctx, "latestPbs")),
 					El("kn-pb-latest", Attr("enc", ui.EncodeJSON(p.LatestProblems))),
 					If(p.MoreLatestProblems, Div(Class("my-2"), md("announcements.latest_problems"))),
 				)),
 			),
-			Aside(Class("page-sidebar"),
+			ui.Sidebar(
 				Group(p.Announcements),
-				If(p.QuickSearch, Form(Class("segment-panel"), Action("/problems"),
+				If(p.QuickSearch, ui.FormPanel(Action("/problems"),
 					Label(
 						H2(ui.T(ctx, "quick_search")),
-						Input(Class("form-input w-full mb-2"), Type("text"), Name("q"), Placeholder(ui.TS(ctx, "name_or_id"))),
+						ui.Input(Class("w-full mb-2"), Type("text"), Name("q"), Placeholder(ui.TS(ctx, "name_or_id"))),
 					),
-					Button(Class("btn btn-blue"), ui.T(ctx, "search_pb")),
+					ui.SubmitButton(ui.T(ctx, "search_pb")),
 				)),
-				If(p.ContestSidebar && len(p.RunningContests)+len(p.FutureContests) > 0, Div(Class("segment-panel hidden lg:block"),
+				If(p.ContestSidebar && len(p.RunningContests)+len(p.FutureContests) > 0, ui.Panel(Class("hidden lg:block"),
 					If(len(p.RunningContests) > 0, Group{H2(ui.T(ctx, "running_contests")), sidebarContests(ctx, p.RunningContests)}),
 					If(len(p.FutureContests) > 0, Group{H2(ui.T(ctx, "future_contests")), sidebarContests(ctx, p.FutureContests)}),
 					Div(Class("mt-3"), md("announcements.all_contests")),
 				)),
 				If(len(p.PinnedLists) > 0, pinnedLists(ctx, p)),
-				If(p.ShowTrending && len(p.HotProblems) > 0, Div(Class("segment-panel"),
+				If(p.ShowTrending && len(p.HotProblems) > 0, ui.Panel(
 					H2(ui.T(ctx, "hot_problems")),
 					problems.ProblemListGroup(ctx, &problems.ProblemListingParams{Problems: p.HotProblems, ShowID: true}),
 					If(p.MoreHotProblems, P(Class("mt-2"), A(Href("/problems/?ordering=hot&descending=true"), ui.T(ctx, "view_more")))),
 				)),
-				If(p.DonationNag, Div(Class("segment-panel"),
+				If(p.DonationNag, ui.Panel(
 					H2(ui.T(ctx, "support_kn"), Text(" "), I(Class("fas fa-hand-holding-dollar"))),
-					P(Class("text-sm text-muted"), ui.TRaw(ctx, "donate.front_page_par")),
+					ui.Help(ui.TRaw(ctx, "donate.front_page_par")),
 				)),
 			),
 		),
@@ -130,7 +128,7 @@ func contestsPanel(ctx context.Context, p Params, md func(string) Node) Node {
 	grid := func(cs []contests.Info) Node {
 		return Div(Class("contest-grid"), Map(cs, func(c contests.Info) Node { return contests.Brief(ctx, c) }))
 	}
-	return Div(Classes{"segment-panel": true, "lg:hidden": p.ContestSidebar},
+	return ui.Panel(If(p.ContestSidebar, Class("lg:hidden")),
 		If(len(p.RunningContests) > 0, Group{H2(ui.T(ctx, "running_contests")), grid(p.RunningContests)}),
 		If(len(p.RunningContests) > 0 && len(p.FutureContests) > 0, Div(Class("my-2"))),
 		If(len(p.FutureContests) > 0, Group{H2(ui.T(ctx, "future_contests")), grid(p.FutureContests)}),
@@ -147,14 +145,14 @@ func problemsPanel(ctx context.Context, p Params, md func(string) Node) Node {
 	if onlyOthers {
 		restName = "problems"
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "problems")),
 		Div(Class("list-group mb-4"),
 			Map(p.ChildProblemLists, func(l problems.ListGroupParams) Node { return problems.ListGroup(ctx, l) }),
 			If(len(p.OtherProblems) > 0, Details(Class("list-group-head"), If(onlyOthers, Open()),
 				Summary(Class("pb-1 mt-1"),
 					Span(ui.T(ctx, restName)), Text(" "),
-					Span(Class("float-right badge"), problemCount(ctx, p.Authed, p.OtherProblems)),
+					ui.Pill(Class("float-right"), problemCount(ctx, p.Authed, p.OtherProblems)),
 				),
 				Div(Class("mt-2"), problems.ProblemListGroup(ctx, &problems.ProblemListingParams{Problems: p.OtherProblems, ShowID: true, ShowPublished: true})),
 			)),
@@ -188,7 +186,7 @@ func NumSolved(pbs []*kilonova.ScoredProblem) int {
 }
 
 func pinnedLists(ctx context.Context, p Params) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "pinned_lists")),
 		Div(Class("list-group"), Map(p.PinnedLists, func(l *kilonova.ProblemList) Node {
 			var badge Node
@@ -203,7 +201,7 @@ func pinnedLists(ctx context.Context, p Params) Node {
 			}
 			return A(Href(fmt.Sprintf("/problem_lists/%d", l.ID)), Class("list-group-item flex justify-between"),
 				Span(Class("pb-1 mt-1"), Textf("%s (#%d)", l.Title, l.ID)),
-				If(badge != nil, Span(Class("badge mt-1 ml-1 whitespace-nowrap"), badge)),
+				If(badge != nil, ui.Pill(Class("mt-1 ml-1 whitespace-nowrap"), badge)),
 			)
 		})),
 	)
@@ -218,18 +216,18 @@ func sidebarContests(ctx context.Context, cs []contests.Info) Node {
 		case c.Ended():
 			status = ui.T(ctx, "contest_ended")
 		case c.Running():
-			status = Group{countdown(remainingTime(c, p.Registration), "running"), Text(" "), ui.T(ctx, "contest_remaining")}
+			status = Group{contests.Countdown(remainingTime(c, p.Registration), "running"), Text(" "), ui.T(ctx, "contest_remaining")}
 		default:
-			status = Group{ui.T(ctx, "contest_starting_in"), Text(" "), countdown(c.StartTime, "before_start")}
+			status = Group{ui.T(ctx, "contest_starting_in"), Text(" "), contests.Countdown(c.StartTime, "before_start")}
 		}
-		return Div(Class("segment-panel my-1"),
+		return ui.Panel(Class("my-1"),
 			H2(A(Href(fmt.Sprintf("/contests/%d", c.ID)), Text(c.Name))),
 			If(c.Type == "virtual" || p.IsEditor, P(ui.T(ctx, "contest_type."+string(c.Type)))),
 			P(status, Text(" "), registerURL(ctx, p)),
 			If(c.PerUserTime > 0, P(ui.T(ctx, "contest_user_time"), Text(": "+(time.Duration(c.PerUserTime)*time.Second).String()))),
 			If(p.IsEditor, Group{
-				P(ui.T(ctx, "visibility"), Text(": "), badge(ctx, c.Visible, "visible", "invisible")),
-				P(ui.T(ctx, "registration_status"), Text(": "), badge(ctx, c.PublicJoin, "registration_open", "registration_closed")),
+				P(ui.T(ctx, "visibility"), Text(": "), contests.YesNoBadge(ctx, c.Visible, "visible", "invisible")),
+				P(ui.T(ctx, "registration_status"), Text(": "), contests.YesNoBadge(ctx, c.PublicJoin, "registration_open", "registration_closed")),
 			}),
 		)
 	})
@@ -273,15 +271,4 @@ func remainingTime(c *kilonova.Contest, reg *kilonova.ContestRegistration) time.
 		return *reg.IndividualEndTime
 	}
 	return c.EndTime
-}
-
-func countdown(t time.Time, typ string) Node {
-	return El("kn-contest-countdown", Attr("target_time", strconv.FormatInt(t.UnixMilli(), 10)), Attr("type", typ))
-}
-
-func badge(ctx context.Context, ok bool, yes, no string) Node {
-	if ok {
-		return Span(Class("badge-lite bg-green-700 text-sm font-semibold"), ui.T(ctx, yes))
-	}
-	return Span(Class("badge-lite bg-red-700 text-sm font-semibold"), ui.T(ctx, no))
 }

@@ -34,7 +34,7 @@ func Topbar(ctx context.Context, p TopbarParams) Node {
 		title = B(Text(p.Post.Title+" | "), ui.T(ctx, "postEditAttachments"))
 	}
 	base := "/posts/" + p.Post.Slug
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(title),
 		If(p.IsPostEditor, Div(Class("mt-1"), ui.Tabs(p.Page,
 			ui.Tab{Key: "view", Href: base, Label: ui.T(ctx, "post.nav.view")},
@@ -55,15 +55,15 @@ type IndexParams struct {
 // Index renders the blog post listing. Publication badges show to admins and each post's author.
 func Index(ctx context.Context, p IndexParams) Node {
 	authed := user.UserBriefContext(ctx)
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H1(ui.T(ctx, "title.blogPosts")),
 		If(authed.IsProposer(), Div(Class("block my-2"),
-			A(Class("btn btn-blue"), Href("/createPost"), ui.T(ctx, "createPost")),
+			ui.LinkButton("/createPost", ui.T(ctx, "createPost")),
 		)),
 		p.Pagination,
 		Map(p.Posts, func(post *kilonova.BlogPost) Node {
 			author := p.Authors[post.AuthorID]
-			return Div(Class("segment-panel"),
+			return ui.Panel(
 				H2(Class("mb-1"),
 					A(Href("/posts/"+post.Slug), Text(post.Title)),
 					Text(" "),
@@ -71,8 +71,8 @@ func Index(ctx context.Context, p IndexParams) Node {
 						return Group{ui.TRaw(ctx, "posted_by", html.EscapeString(author.Name)), Text(" ")}
 					}),
 					If(authed.IsAuthed() && (authed.IsAdmin() || authed.ID == post.AuthorID), Group{
-						If(post.Visible, Span(Class("badge badge-green"), ui.T(ctx, "published"))),
-						If(!post.Visible, Span(Class("badge badge-red"), ui.T(ctx, "unpublished"))),
+						If(post.Visible, ui.Pill(ui.Success, ui.T(ctx, "published"))),
+						If(!post.Visible, ui.Pill(ui.Danger, ui.T(ctx, "unpublished"))),
 					}),
 				),
 			)
@@ -101,7 +101,7 @@ func View(ctx context.Context, p ViewParams) Node {
 	}
 	return Group{
 		Topbar(ctx, p.Topbar),
-		Div(Class("segment-panel reset-list enhance-tables statement-content"),
+		ui.Panel(Class("reset-list enhance-tables statement-content"),
 			Div(Class("text-justify"), Raw(p.Statement)),
 			Div(Style("clear: both")),
 			Div(Class("block mt-4"),
@@ -121,16 +121,16 @@ func View(ctx context.Context, p ViewParams) Node {
 				If(p.Topbar.IsPostEditor, meta("created_at", ui.ServerTimestamp(post.CreatedAt))),
 			),
 		),
-		If(len(p.Attachments) > 0, Div(Class("segment-panel"),
+		If(len(p.Attachments) > 0, ui.Panel(
 			H2(ui.T(ctx, "attachments")),
 			Div(Class("grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-1"),
 				Map(p.Attachments, func(a *kilonova.Attachment) Node {
 					id := strconv.Itoa(a.ID)
-					return A(Style("word-wrap: anywhere;"), Href("/assets/blogPost/"+post.Slug+"/attachment/"+a.Name),
-						Class("segment-panel m-0 flex justify-between black-anchor"),
+					return ui.PanelAs(A, Style("word-wrap: anywhere;"), Href("/assets/blogPost/"+post.Slug+"/attachment/"+a.Name),
+						Class("m-0 flex justify-between black-anchor"),
 						H3(Class("inline"), ID("att-name-"+id), Text(a.Name)),
 						Text(" "),
-						Span(Class("badge-lite text-sm"), ID("att-size-"+id), Text(strconv.Itoa(a.Size))),
+						ui.Badge(ID("att-size-"+id), Text(strconv.Itoa(a.Size))),
 					)
 				}),
 			),
@@ -158,14 +158,10 @@ document.getElementById("variant-select")?.addEventListener("change", e => {
 // Create renders the new post form.
 func Create(ctx context.Context) Node {
 	return Group{
-		Form(ID("postCreateForm"), Class("segment-panel"), AutoComplete("off"),
+		ui.FormPanel(ID("postCreateForm"), AutoComplete("off"),
 			H1(ui.T(ctx, "title.create_post")),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "title"), Text(":")),
-				Text(" "),
-				Input(ID("postTitle"), Type("text"), Class("form-input"), Required()),
-			),
-			Button(Type("submit"), Class("btn btn-blue"), ui.T(ctx, "button.create")),
+			ui.Field(ui.T(ctx, "title"), ui.Input(ID("postTitle"), Type("text"), Required())),
+			ui.SubmitButton(ui.T(ctx, "button.create")),
 		),
 		Script(Raw(createScript)),
 	}
@@ -196,27 +192,13 @@ func EditIndex(ctx context.Context, topbar TopbarParams, editor editors.Statemen
 	}
 	return Group{
 		Topbar(ctx, topbar),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(ui.T(ctx, "header.edit.index")),
 			Form(ID("updatePostForm"), AutoComplete("off"),
-				Label(Class("block my-2"),
-					Span(Class("form-label"), ui.T(ctx, "title"), Text(":")),
-					Text(" "),
-					Input(ID("postTitle"), Class("form-input"), Type("text"), Value(post.Title)),
-				),
-				Label(Class("block my-2"),
-					Span(Class("form-label"), ui.T(ctx, "post_slug"), Text(":")),
-					Text(" "),
-					Input(ID("postSlug"), Class("form-input"), Type("text"), Value(post.Slug)),
-				),
-				Div(Class("block my-2"),
-					Label(Class("inline-flex items-center text-lg"),
-						Input(Class("form-checkbox"), Type("checkbox"), ID("post_visibility_check"), If(post.Visible, Checked())),
-						Text(" "),
-						Span(Class("ml-2"), ui.T(ctx, "visible")),
-					),
-				),
-				Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "button.update")),
+				ui.Field(ui.T(ctx, "title"), ui.Input(ID("postTitle"), Type("text"), Value(post.Title))),
+				ui.Field(ui.T(ctx, "post_slug"), ui.Input(ID("postSlug"), Type("text"), Value(post.Slug))),
+				ui.Checkbox(ui.T(ctx, "visible"), ID("post_visibility_check"), If(post.Visible, Checked())),
+				ui.SubmitButton(ui.T(ctx, "button.update")),
 			),
 		),
 		Script(Raw("\n    const post = " + string(postJSON) + ";" + editIndexScript)),

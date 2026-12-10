@@ -33,13 +33,13 @@ func Donate(ctx context.Context, p DonateParams) Node {
 	authed := user.UserBriefContext(ctx)
 	admin := authed.IsAdmin()
 	return Group{
-		If(p.Status == "success", Div(Class("segment-panel reset-list"), H1(ui.T(ctx, "donate_success")))),
-		If(p.Status == "cancelled", Div(Class("segment-panel reset-list"), H1(ui.T(ctx, "donate_cancelled")))),
-		Div(Class("segment-panel"),
+		If(p.Status == "success", ui.Panel(Class("reset-list"), H1(ui.T(ctx, "donate_success")))),
+		If(p.Status == "cancelled", ui.Panel(Class("reset-list"), H1(ui.T(ctx, "donate_cancelled")))),
+		ui.Panel(
 			H1(ui.T(ctx, "support_kn")),
 			P(ui.T(ctx, "donate_par")),
 		),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H1(ui.T(ctx, "donation_methods"), Text(":")),
 			Ul(
 				If(p.StripeButtonID != "", Group{
@@ -67,13 +67,13 @@ func Donate(ctx context.Context, p DonateParams) Node {
 					}
 					return Li(Class("mb-2"),
 						Text("Stripe: "),
-						A(Target("_blank"), Class("btn btn-blue"), Href(href), I(Class("fab fa-stripe mr-2")), Text(" Donate with Stripe")), Text(" "),
+						ui.LinkButton(href, Target("_blank"), I(Class("fab fa-stripe mr-2")), Text(" Donate with Stripe")), Text(" "),
 						ui.T(ctx, "donate_stripe_disclaimer"),
 					)
 				}),
 				If(p.PaypalID != "", Li(Class("mb-2"),
 					Text("PayPal: "),
-					A(Target("_blank"), Class("btn btn-blue"), Href("https://www.paypal.com/donate/?hosted_button_id="+url.QueryEscape(p.PaypalID)), I(Class("fab fa-paypal mr-2")), Text(" Donate with PayPal")), Text(" "),
+					ui.LinkButton("https://www.paypal.com/donate/?hosted_button_id="+url.QueryEscape(p.PaypalID), Target("_blank"), I(Class("fab fa-paypal mr-2")), Text(" Donate with PayPal")), Text(" "),
 					ui.T(ctx, "donate_paypal_disclaimer"),
 				)),
 				If(p.BMACName != "", Li(Class("mb-2"),
@@ -85,7 +85,7 @@ func Donate(ctx context.Context, p DonateParams) Node {
 				)),
 			),
 		),
-		If(len(p.Donations) > 0, Div(Class("segment-panel reset-list"),
+		If(len(p.Donations) > 0, ui.Panel(Class("reset-list"),
 			H1(ui.T(ctx, "past_donations")),
 			Ul(Map(p.Donations, func(d *kilonova.Donation) Node { return donation(ctx, d, admin) })),
 		)),
@@ -160,14 +160,8 @@ func DonationSum(d *kilonova.Donation, now time.Time) float64 {
 }
 
 func adminForms(ctx context.Context) Node {
-	field := func(label Node, input Node) Node {
-		return Label(Class("block my-2"), Span(Class("form-label"), label, Text(":")), Text(" "), input)
-	}
 	sel := func(key, id string, opts ...Node) Node {
-		return Label(Class("block mb-2"),
-			Span(Class("form-label"), ui.T(ctx, key), Text(":")), Text(" "),
-			Select(ID(id), Class("form-select"), AutoComplete("off"), Group(opts)),
-		)
+		return ui.Field(ui.T(ctx, key), ui.Select(ID(id), AutoComplete("off"), Group(opts)))
 	}
 	return Group{
 		Script(Raw(`
@@ -183,11 +177,11 @@ func adminForms(ctx context.Context) Node {
         window.location.reload()
     }
 `)),
-		Form(Class("segment-panel"), ID("addDonationForm"),
+		ui.FormPanel(ID("addDonationForm"),
 			H1(ui.T(ctx, "add_donation")),
-			field(ui.T(ctx, "donation_time"), Input(Type("datetime-local"), ID("donation-time"), Class("form-input"), Required())),
-			field(Group{ui.T(ctx, "username"), Text(" (empty = anonymous)")}, Input(Type("text"), ID("donation-username"), Class("form-input"))),
-			field(ui.T(ctx, "amount"), Input(Type("number"), ID("donation-amount"), Class("form-input"), Step("0.01"), Min("0"), Required())),
+			ui.Field(ui.T(ctx, "donation_time"), ui.Input(Type("datetime-local"), ID("donation-time"), Required())),
+			ui.Field(Group{ui.T(ctx, "username"), Text(" (empty = anonymous)")}, ui.Input(Type("text"), ID("donation-username"))),
+			ui.Field(ui.T(ctx, "amount"), ui.Input(Type("number"), ID("donation-amount"), Step("0.01"), Min("0"), Required())),
 			sel("currency", "donation-currency",
 				Option(Value("EUR"), Selected(), Text("🇪🇺 EUR €")),
 				Option(Value("USD"), Text("🇺🇸 USD $")),
@@ -205,7 +199,7 @@ func adminForms(ctx context.Context) Node {
 				Option(Value("monthly"), Text("Monthly")),
 				Option(Value("yearly"), Text("Yearly")),
 			),
-			field(ui.T(ctx, "transaction_id"), Input(Type("text"), ID("donation-transactionid"), Class("form-input"), Required())),
+			ui.Field(ui.T(ctx, "transaction_id"), ui.Input(Type("text"), ID("donation-transactionid"), Required())),
 			ui.SubmitButton(ui.T(ctx, "button.create")),
 		),
 		Script(Raw(`

@@ -6,7 +6,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const Version = "v26.11"
+const Version = "v26.12"
 
 type AuditLog struct {
 	ID        int        `json:"id"`

@@ -55,7 +55,7 @@ func InfoSidebar(ctx context.Context, params *InfoParams) Node {
 	}
 	label := func(key string) Node { return Group{ui.T(ctx, key), Text(": ")} }
 
-	return Section(Class("segment-panel font-semibold"),
+	return ui.PanelAs(Section, Class("font-semibold"),
 		H2(Class("font-normal"), ui.T(ctx, "problemInfo")),
 		Div(Class("px-2"),
 			P(label("id"), Text(strconv.Itoa(pb.ID))),
@@ -99,9 +99,9 @@ func profileLink(u *kilonova.UserBrief) Node {
 
 func visibility(ctx context.Context, visible bool) Node {
 	if visible {
-		return Span(Class("badge-lite bg-green-700 text-sm"), ui.T(ctx, "published"))
+		return ui.Badge(ui.Success, ui.T(ctx, "published"))
 	}
-	return Span(Class("badge-lite bg-red-700 text-sm"), ui.T(ctx, "unpublished"))
+	return ui.Badge(ui.Danger, ui.T(ctx, "unpublished"))
 }
 
 func scoreLabel(ctx context.Context, pb *kilonova.Problem) Node {

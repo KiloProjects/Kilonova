@@ -28,7 +28,7 @@ func StatisticsTitle(ctx context.Context, pb *kilonova.Problem) string {
 func Statistics(ctx context.Context, p StatisticsParams) Node {
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"), Div(Class("page-content-full"), statisticsContent(ctx, p.Stats, false))),
+		ui.Page(ui.PageFull(ui.Panel(statisticsContent(ctx, p.Stats, false)))),
 	}
 }
 
@@ -90,12 +90,8 @@ func leaderboard(ctx context.Context, titleKey, valueKey string, subs *sudoapi.S
 	i := 0
 	return Group{
 		H2(ui.T(ctx, titleKey)),
-		Table(Class("kn-table kn-table-slim"),
-			THead(Tr(
-				Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "position")),
-				Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "name")),
-				Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, valueKey)),
-			)),
+		ui.Table(Class("w-auto"),
+			ui.TableHead(ui.T(ctx, "position"), ui.T(ctx, "name"), ui.T(ctx, valueKey)),
 			TBody(Map(subs.Submissions, func(sub *kilonova.Submission) Node {
 				i++
 				name := Text("????")
@@ -106,11 +102,7 @@ func leaderboard(ctx context.Context, titleKey, valueKey string, subs *sudoapi.S
 				if v := value(sub); v != "" {
 					val = A(Href(fmt.Sprintf("/submissions/%d", sub.ID)), Text(v))
 				}
-				return Tr(Class("kn-table-row"),
-					Td(Class("kn-table-cell"), Textf("%d.", i)),
-					Td(Class("kn-table-cell"), name),
-					Td(Class("kn-table-cell"), val),
-				)
+				return Tr(Td(Textf("%d.", i)), Td(name), Td(val))
 			})),
 		),
 	}

@@ -1,16 +1,64 @@
 # Changelog
 
-## v26.11 (2026-11-02)
+## v26.11 (2026-12-05)
 
-- `flags.json` support is fully removed. If import is needed, please use `kn config-migrate` to convert it to `.env` using v26.09;
-- Support for Julia;
-- Support for usernames in the submission filter;
-- Added new Huma handler for v2 admin endpoints, will be used for better contest tooling;
-- Support for proper flash announcements;
+### Breaking / deployment
+
+- `flags.json` support is fully removed. If import is needed, please use `kn config-migrate` to convert it to `.env` using v26.09.
 - Docker images are now published and battle tested on https://kilonova.ro.
-- Fix for geolite databases;
-- Proper manager for OAuth applications;
-- Simplified some more legacy code around data stores;
+- The signup, forgot/reset password, logout and CAPTCHA endpoints are removed from the legacy `/api`; the signup and
+  forgot-password forms post to the web routes and work without JavaScript (except for the CAPTCHA).
+- New migrations: possibly missing submission subtask indexes, and persistent sessions.
+
+### Grading & languages
+
+- Support for Julia.
+- Support for Nasm.
+- Experimental Lean support, with a 10x larger source code limit.
+- `behavior.submissions.source_size_whitelist` flag: usernames that bypass the problem's source code size limit.
+- testlib upgraded to 0.9.49.
+- OpenTelemetry tracing for the grader.
+- Fixes: grader memory and identifier leaks, communication problems and their merged statistics.
+
+### Contests
+
+- Added new Huma handler for v2 admin endpoints, will be used for better contest tooling.
+- The `kn contest-utils` tooling is also available from the admin panel, with PDF export of the printable contestant
+  list. The CLI itself was improved.
+- Contest questions have a size limit.
+- Fixes: ICPC leaderboard entries, the "My contests" page, the name of a cloned contest.
+
+### Problems & statements
+
+- PDF statements are rendered with pdf.js instead of the browser's builtin viewer, with a fallback.
+- Problem archive downloads require acknowledging the license.
+- Improved problem and contest access control, with a new UI for the admin and proposer lists.
+- The latest problems list on the main page shows the publish date only to admins.
+- Submit page fixes: editor sizing, unsaved-code prompt, past submissions updated in place.
+
+### Auth & security
+
+- Proper manager for OAuth applications; simplified OAuth routes and other provider improvements.
+- "Keep me signed in" option at login.
+- Logging in or signing up from a problem page returns to it.
+- All emails have an HTML part, so links render properly in every client.
+- Updated privacy policy and terms of service.
+- Security fixes: cookie authentication on API endpoints, submission and problem visibility permissions, editor-only
+  problem access control API, user lookup hidden from visitors.
+- Reject invalid Markdown attachment alignments to prevent injected HTML attributes in rendered user content.
+
+### Frontend & internals
+
+- Every page is now rendered with gomponents; `html/template` and `a-h/templ` are gone.
+- Support for usernames in the submission filter.
+- Support for proper flash announcements.
+- Tab bar for the admin pages.
+- Flags and the host URL are no longer global state: the flagset is split from the flag registry and travels in the
+  context.
+- Statement formats extracted into an extensible type.
+- Submission list and count are queried in parallel.
+- Fix for geolite databases.
+- Simplified some more legacy code around data stores.
 - Various bug fixes.
 
 ## v26.09 (2026-09-19)
@@ -79,7 +127,6 @@ First release under the new `YY.MM` versioning scheme. Everything since v0.25.2.
   schemes.
 - Session cookie is always `Secure`; all client cookies set `secure`; CSRF protection on logout (#67, #71).
 - CAPTCHA on the forgot-password form and on problem archive downloads; asset downloads are served as attachments.
-- Reject invalid Markdown attachment alignments to prevent injected HTML attributes in rendered user content.
 - Better support for Scaleway TEM as the SMTP provider.
 
 ### API v2

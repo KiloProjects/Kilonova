@@ -28,14 +28,14 @@ type IndexParams struct {
 
 // Index lists the root problem lists, followed by the problems in no list.
 func Index(ctx context.Context, p IndexParams) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(Class("mb-2"), ui.T(ctx, "problem_lists")),
 		Div(Class("list-group"),
 			Map(p.Lists, func(l problems.ListGroupParams) Node { return problems.ListGroup(ctx, l) }),
 			If(len(p.Others) > 0, Details(Class("list-group-head"),
 				Summary(Class("pb-1 mt-1"),
 					Span(ui.T(ctx, "the_rest")),
-					If(p.Authed, Group{Text(" "), Span(Class("float-right badge"), ui.T(ctx, "num_solved", numSolved(p.Others), len(p.Others)))}),
+					If(p.Authed, Group{Text(" "), ui.Pill(Class("float-right"), ui.T(ctx, "num_solved", numSolved(p.Others), len(p.Others)))}),
 				),
 				Div(Class("mt-2"), problems.ProblemListGroup(ctx, &problems.ProblemListingParams{Problems: p.Others, ShowID: true, ShowPublished: true})),
 			)),
@@ -64,7 +64,7 @@ type ProgressIndexParams struct {
 
 // ProgressIndex lists the featured checklists.
 func ProgressIndex(ctx context.Context, p ProgressIndexParams) Node {
-	return Div(Class("segment-panel reset-list"),
+	return ui.Panel(Class("reset-list"),
 		A(Class("block mb-2"), Href(fmt.Sprintf("/problem_lists/%d", p.RootList)), I(Class("fas fa-arrow-left")), Text(" "), ui.T(ctx, "viewAllLists")),
 		H1(ui.T(ctx, "selectChecklist")),
 		If(len(p.Lists) == 0, ui.T(ctx, "noFeaturedChecklist")),
@@ -88,7 +88,7 @@ func Checklist(ctx context.Context, p ProgressParams) Node {
 	l, cu := p.List, p.CheckedUser
 	listHref := fmt.Sprintf("/problem_lists/%d", l.ID)
 	return Group{
-		Div(Class("segment-panel"),
+		ui.Panel(
 			A(Class("block mb-2"), Href(listHref), I(Class("fas fa-arrow-left")), Text(" "), ui.T(ctx, "list.view_list")),
 			Iff(cu != nil, func() Node {
 				return Span(Class("block my-2"), ui.T(ctx, "list.user_view_info"), Text(" "),
@@ -99,8 +99,8 @@ func Checklist(ctx context.Context, p ProgressParams) Node {
 					Text("."),
 				)
 			}),
-			Table(Class("kn-table kn-table-slim"),
-				THead(Tr(Th(Class("kn-table-cell"), ColSpan("9999"),
+			ui.Table(Class("w-auto"),
+				THead(Tr(Th(ColSpan("9999"),
 					A(Class("text-2xl white-anchor font-bold"), Href(listHref), Text(l.Title+" "),
 						If(cu != nil, Textf("(%d/%d)", l.SolvedCount, l.NumProblems))),
 				))),
@@ -109,13 +109,10 @@ func Checklist(ctx context.Context, p ProgressParams) Node {
 		),
 		// The lookup goes through /api/user/byName, which may require a login.
 		If(user.UserBriefContext(ctx).IsAuthed(), Group{
-			Form(ID("otherUserForm"), Class("segment-panel"), Method("GET"),
+			ui.FormPanel(ID("otherUserForm"), Method("GET"),
 				H2(ui.T(ctx, "list.view_as_user")),
-				Label(Class("block my-2"),
-					Span(Class("form-label"), ui.T(ctx, "username")),
-					Input(ID("otherUsername"), Name("username"), Type("text"), Class("form-input")),
-				),
-				Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "view")),
+				ui.Field(ui.T(ctx, "username"), ui.Input(ID("otherUsername"), Name("username"), Type("text"))),
+				ui.SubmitButton(ui.T(ctx, "view")),
 			),
 			Script(Raw(otherUserScript)),
 		}),
@@ -152,20 +149,20 @@ func checklistRows(ctx context.Context, l *sudoapi.FullProblemList, withUser boo
 	var title Node
 	switch {
 	case !l.Root && l.DepthLevel != 1:
-		title = Td(Class("kn-table-cell"), RowSpan(strconv.Itoa(span)),
+		title = Td(RowSpan(strconv.Itoa(span)),
 			A(Class("white-anchor font-bold"), Href(href), Text(l.Title+":")),
 			If(withUser, Group{Br(), Textf("(%d/%d)", solved, l.NumProblems)}))
 	case !l.Root:
-		title = Td(Class("kn-table-cell"), RowSpan(strconv.Itoa(span)),
+		title = Td(RowSpan(strconv.Itoa(span)),
 			A(Class("white-anchor font-bold"), Href(href), Text(l.Title)), Text(" "),
 			If(withUser, Textf("(%d/%d)", solved, l.NumProblems)))
 	case len(l.Problems) > 0:
-		title = Td(Class("kn-table-cell"), A(Class("white-anchor font-bold"), Href(href), Text(l.Title)))
+		title = Td(A(Class("white-anchor font-bold"), Href(href), Text(l.Title)))
 	}
 	return Group{
-		Tr(Class("kn-table-simple"), title,
+		Tr(title,
 			Map(l.Problems, func(pb *kilonova.ScoredProblem) Node {
-				return Td(Class("kn-table-cell score-cell"), Data("score", checklistScore(pb)),
+				return Td(Class("score-cell"), Data("score", checklistScore(pb)),
 					A(Href(fmt.Sprintf("/problems/%d?list_id=%d", pb.ID, l.ID)),
 						Title(ui.TS(ctx, "score")+": "+scoreText(pb)), Text(pb.Name)))
 			}),
@@ -235,15 +232,15 @@ func View(ctx context.Context, p ViewParams) Node {
 		}),
 		A(Class("block mb-2"), Href("/problem_lists/"+id+"/progress"), ui.T(ctx, "list.view_checklist"), Text(" "), I(Class("fas fa-arrow-right"))),
 		Div(Class("list-group mb-4"), problems.ListGroup(ctx, p.Group)),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			P(ui.T(ctx, "created_by"), Text(": "), author(p.Author), Text(" ("), ui.ServerTimestamp(l.CreatedAt), Text(")")),
-			Div(Class("my-2"),
-				A(Class("btn btn-blue mr-2"), Href("/problems?deep_list_id="+id), ui.T(ctx, "use_in_search")), Text(" "),
-				A(Class("btn btn-blue mr-2"), Href("/submissions?problem_list_id="+id), ui.T(ctx, "pblist_submissions")),
+			ui.ButtonRow(Class("my-2"),
+				ui.LinkButton("/problems?deep_list_id="+id, ui.T(ctx, "use_in_search")),
+				ui.LinkButton("/submissions?problem_list_id="+id, ui.T(ctx, "pblist_submissions")),
 			),
-			Div(Class("block my-2"),
-				A(Class("btn btn-blue mr-2"), Href("/problems/random?list_id="+id), ui.T(ctx, "random_problem")),
-				If(p.Authed, Group{Text(" "), A(Class("btn btn-blue"), Href("/problems/random?list_id="+id+"&unsolved=true"), ui.T(ctx, "random_unsolved_problem"))}),
+			ui.ButtonRow(Class("my-2"),
+				ui.LinkButton("/problems/random?list_id="+id, ui.T(ctx, "random_problem")),
+				If(p.Authed, ui.LinkButton("/problems/random?list_id="+id+"&unsolved=true", ui.T(ctx, "random_unsolved_problem"))),
 			),
 			If(p.Authed && len(l.List) > 0, simulationForm(ctx, l)),
 		),
@@ -251,10 +248,7 @@ func View(ctx context.Context, p ViewParams) Node {
 			updateForm(ctx, l),
 			If(p.IsAdmin, bulkVisibilityForm(ctx, l)),
 			Script(Raw(fmt.Sprintf(updateScript, l.ID, l.ID, l.ID))),
-			Details(Class("segment-panel"), Open(),
-				Summary(H2(Class("inline-block"), ui.T(ctx, "createNestedPbList"))),
-				proposer.CreateProblemList(ctx, l),
-			),
+			ui.CollapsiblePanel(ui.T(ctx, "createNestedPbList"), Open(), proposer.CreateProblemList(ctx, l)),
 			If(p.IsAdmin, p.ProblemSources),
 		}),
 	}
@@ -269,30 +263,18 @@ func author(u *kilonova.UserBrief) Node {
 		Text(" "+u.Name))
 }
 
-func checkbox(ctx context.Context, name, key string, checked bool) Node {
-	return Div(Class("block my-2"),
-		Label(Class("inline-flex items-center text-lg"),
-			Input(Class("form-checkbox"), Name(name), ID(name), Type("checkbox"), If(checked, Checked())),
-			Span(Class("ml-2"), ui.T(ctx, key)),
-		),
-	)
-}
-
 func simulationForm(ctx context.Context, l *kilonova.ProblemList) Node {
 	list, _ := json.Marshal(l.List) // json escapes <, > and &, so this is safe in a script
 	return Group{
-		Form(ID("sim_create"), Class("segment-panel"), AutoComplete("off"),
+		ui.FormPanel(ID("sim_create"), AutoComplete("off"),
 			H2(ui.T(ctx, "create_simulation")),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "sim_name"), Text(": ")),
-				Input(Type("text"), ID("sim_name"), Class("form-input"), Value(ui.TS(ctx, "simulation")+" - "+l.Title)),
+			ui.Field(ui.T(ctx, "sim_name"), ui.Input(Type("text"), ID("sim_name"), Value(ui.TS(ctx, "simulation")+" - "+l.Title))),
+			ui.Checkbox(ui.T(ctx, "start_now"), Name("start_now"), ID("start_now"), Checked()),
+			// The script hides #dur_label when the simulation does not start now.
+			ui.Field(ui.T(ctx, "duration"), ID("dur_label"),
+				ui.Input(Type("number"), ID("sim_duration"), Value("180")), Text(" "), ui.T(ctx, "minutes"),
 			),
-			checkbox(ctx, "start_now", "start_now", true),
-			Label(ID("dur_label"), Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "duration"), Text(": ")),
-				Input(Type("number"), ID("sim_duration"), Class("form-input"), Value("180")), Text(" "), ui.T(ctx, "minutes"),
-			),
-			Button(ID("sim_submit"), Type("submit"), Class("btn btn-blue my-2"), ui.T(ctx, "button.create")),
+			ui.SubmitButton(ID("sim_submit"), Class("my-2"), ui.T(ctx, "button.create")),
 		),
 		Script(Raw(strings.Replace(simulationScript, "LIST_JSON", string(list), 1))),
 	}
@@ -361,28 +343,19 @@ func updateForm(ctx context.Context, l *kilonova.ProblemList) Node {
 	for i, sl := range l.SubLists {
 		subIDs[i] = sl.ID
 	}
-	return Form(ID("pblist-update"), Class("segment-panel"), AutoComplete("off"),
+	return ui.FormPanel(ID("pblist-update"), AutoComplete("off"),
 		H1(ui.T(ctx, "list.update")),
-		Label(Class("block my-2"),
-			Span(Class("form-label"), ui.T(ctx, "title"), Text(": ")),
-			Input(Type("text"), ID("pblist-title"), Class("form-input"), Value(l.Title)),
+		ui.Field(ui.T(ctx, "title"), ui.Input(Type("text"), ID("pblist-title"), Value(l.Title))),
+		ui.Field(ui.T(ctx, "sublist_label"), ui.Input(Type("text"), ID("pblist-sublists"), Pattern("([0-9]+,?)+"), Value(intList(subIDs)))),
+		ui.Field(ui.T(ctx, "pbs"), ui.Input(Type("text"), ID("pblist-list"), Pattern("([0-9]+,?)+"), Value(intList(l.List)))),
+		ui.Checkbox(ui.T(ctx, "sidebar_hidable"), Name("sidebar_hidable"), ID("sidebar_hidable"), If(l.SidebarHidable, Checked())),
+		ui.Checkbox(ui.T(ctx, "featured_checklist"), Name("featured_checklist"), ID("featured_checklist"), If(l.FeaturedChecklist, Checked())),
+		ui.Field(ui.T(ctx, "desc"), Class("mb-4"), Textarea(ID("desc_tarea"), Class("hidden"), Text(l.Description))),
+		ui.ButtonRow(
+			ui.SubmitButton(ui.T(ctx, "button.update")),
+			// Its click handler prevents the default, so it never submitted the form.
+			ui.Button(ui.Danger, ID("delButton"), ui.T(ctx, "button.delete")),
 		),
-		Label(Class("block my-2"),
-			Span(Class("form-label"), ui.T(ctx, "sublist_label"), Text(":")),
-			Input(Type("text"), ID("pblist-sublists"), Class("form-input"), Pattern("([0-9]+,?)+"), Value(intList(subIDs))),
-		),
-		Label(Class("block my-2"),
-			Span(Class("form-label"), ui.T(ctx, "pbs"), Text(":")),
-			Input(Type("text"), ID("pblist-list"), Class("form-input"), Pattern("([0-9]+,?)+"), Value(intList(l.List))),
-		),
-		checkbox(ctx, "sidebar_hidable", "sidebar_hidable", l.SidebarHidable),
-		checkbox(ctx, "featured_checklist", "featured_checklist", l.FeaturedChecklist),
-		Label(Class("block my-2 mb-4"),
-			Span(Class("form-label"), ui.T(ctx, "desc"), Text(": ")),
-			Textarea(ID("desc_tarea"), Class("hidden"), Text(l.Description)),
-		),
-		Button(Class("btn btn-blue mr-2"), Type("submit"), ui.T(ctx, "button.update")), Text(" "),
-		Button(ID("delButton"), Class("btn btn-red"), ui.T(ctx, "button.delete")),
 	)
 }
 
@@ -390,16 +363,16 @@ func bulkVisibilityForm(ctx context.Context, l *kilonova.ProblemList) Node {
 	opt := func(value, key string) Node { return Option(Value(value), ui.T(ctx, key)) }
 	placeholder := Option(Value(""), Selected(), Disabled(), Attr("hidden"), Text("-"))
 	return Group{
-		Form(ID("problemBulkVizForm"), Class("segment-panel"), AutoComplete("off"),
+		ui.FormPanel(ID("problemBulkVizForm"), AutoComplete("off"),
 			Span(Class("text-lg"), ui.T(ctx, "updateProblems1")), Text(" "),
 			// Both selects share an id, as in the original template.
-			Select(Class("form-select"), Name("deep"), ID("updProblemsDeep"), Required(), AutoComplete("off"),
+			ui.Select(Name("deep"), ID("updProblemsDeep"), Required(), AutoComplete("off"),
 				placeholder,
 				opt("false", "updateProblemsShallow"),
 				opt("true", "updateProblemsRecursive"),
 			), Text(" "),
 			Span(Class("text-lg"), ui.T(ctx, "updateProblems2")), Text(" "),
-			Select(Class("form-select"), Name("property"), ID("updProblemsDeep"), Required(), AutoComplete("off"),
+			ui.Select(Name("property"), ID("updProblemsDeep"), Required(), AutoComplete("off"),
 				placeholder,
 				opt("visible.false", "updateProblemsHidden"),
 				opt("visible.true", "updateProblemsVisible"),
@@ -408,7 +381,7 @@ func bulkVisibilityForm(ctx context.Context, l *kilonova.ProblemList) Node {
 				opt("reviewRequested.true", "updateProblemReviewRequested"),
 				opt("reviewRequested.false", "updateProblemReviewRescinded"),
 			), Text(" "),
-			Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "button.update")),
+			ui.SubmitButton(ui.T(ctx, "button.update")),
 		),
 		Script(Rawf(bulkScript, l.ID)),
 	}

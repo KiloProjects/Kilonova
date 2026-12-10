@@ -11,15 +11,14 @@ import (
 // as captcha_id and captcha_response. The script only reloads the image.
 func Captcha(ctx context.Context, id string) Node {
 	return Group{
-		h.Div(h.ID("captcha_container"), h.Class("segment-panel my-2"),
+		Panel(h.ID("captcha_container"),
 			h.P(
 				T(ctx, "auth.captcha.title"), Text(":"), h.Br(),
 				h.Img(h.ID("captcha_img"), h.Class("rounded-sm"), h.Src("/captcha/"+id+".png"), h.Alt("Captcha image"), h.Width("240"), h.Height("80"), h.Style("background-color: white;")),
 			),
 			h.Input(h.Type("hidden"), h.Name("captcha_id"), h.Value(id)),
-			h.Label(h.Class("block my-2"),
-				h.Span(T(ctx, "response")), Text(" "),
-				h.Input(h.Type("text"), h.Name("captcha_response"), h.Class("form-input w-full"), h.Pattern("[0-9]*"), h.AutoComplete("off")),
+			Field(T(ctx, "response"),
+				Input(h.Type("text"), h.Name("captcha_response"), h.Class("w-full"), h.Pattern("[0-9]*"), h.AutoComplete("off")),
 			),
 			Button(h.ID("captcha_reload_btn"), h.I(h.Class("fas fa-fw fa-rotate")), Text(" "), T(ctx, "reload")),
 		),

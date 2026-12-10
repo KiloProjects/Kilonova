@@ -35,7 +35,7 @@ type SidebarParams struct {
 // Brief is the contest card shown in contest lists.
 func Brief(ctx context.Context, p Info) Node {
 	c := p.Contest
-	return Div(Class("segment-panel my-1"),
+	return ui.Panel(Class("my-1"),
 		H2(A(Href(fmt.Sprintf("/contests/%d", c.ID)), Text(c.Name))),
 		If(c.Type == "virtual" || p.IsEditor, P(ui.T(ctx, "contest_type."+string(c.Type)))),
 		commonInfo(ctx, p),
@@ -48,7 +48,7 @@ func Brief(ctx context.Context, p Info) Node {
 			case !c.Running():
 				return Span(Class("my-2"), ui.T(ctx, "registered"))
 			case usacoStyle(c) && p.Registration.IndividualStartTime == nil:
-				return startButton(ctx, c.ID, "btn btn-blue my-2")
+				return startButton(ctx, c.ID, Class("my-2"))
 			}
 			return nil
 		}),
@@ -60,7 +60,7 @@ func Brief(ctx context.Context, p Info) Node {
 func Sidebar(ctx context.Context, p SidebarParams) Node {
 	c := p.Contest
 	return Group{
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H2(Class("font-normal"), ui.T(ctx, "contestInfo")),
 			Div(Class("px-2"),
 				P(ui.T(ctx, "contest_type."+string(c.Type))),
@@ -75,7 +75,7 @@ func Sidebar(ctx context.Context, p SidebarParams) Node {
 				Iff(p.CanJoin, func() Node { return sidebarRegistration(ctx, p.Info) }),
 			),
 		),
-		If(len(p.Problems) > 0, Div(Class("segment-panel"),
+		If(len(p.Problems) > 0, ui.Panel(
 			H2(ui.T(ctx, "problems")),
 			Div(Class("reset-list text-lg"),
 				Ul(Map(p.Problems, func(pb *kilonova.ScoredProblem) Node {
@@ -98,9 +98,9 @@ func commonInfo(ctx context.Context, p Info, extra ...Node) Node {
 		If(usacoStyle(c), P(ui.T(ctx, "contest_user_time"), Text(": "+(time.Duration(c.PerUserTime)*time.Second).String()))),
 		If(p.IsEditor, Group{
 			P(Class("my-1"), ui.T(ctx, "visibility"), Text(": "),
-				badge(ctx, c.Visible, "visible", "invisible")),
+				YesNoBadge(ctx, c.Visible, "visible", "invisible")),
 			P(Class("my-1"), ui.T(ctx, "registration_status"), Text(": "),
-				badge(ctx, c.PublicJoin, "registration_open", "registration_closed")),
+				YesNoBadge(ctx, c.PublicJoin, "registration_open", "registration_closed")),
 		}),
 	}
 }
@@ -110,9 +110,9 @@ func status(ctx context.Context, c *kilonova.Contest, reg *kilonova.ContestRegis
 	case c.Ended():
 		return ui.T(ctx, "contest_ended")
 	case c.Running():
-		return Group{countdown(remainingTime(c, reg), "running"), Text(" "), ui.T(ctx, "contest_remaining")}
+		return Group{Countdown(remainingTime(c, reg), "running"), Text(" "), ui.T(ctx, "contest_remaining")}
 	default:
-		return Group{ui.T(ctx, "contest_starting_in"), Text(" "), countdown(c.StartTime, "before_start")}
+		return Group{ui.T(ctx, "contest_starting_in"), Text(" "), Countdown(c.StartTime, "before_start")}
 	}
 }
 
@@ -130,15 +130,17 @@ func remainingTime(c *kilonova.Contest, reg *kilonova.ContestRegistration) time.
 
 func usacoStyle(c *kilonova.Contest) bool { return c.PerUserTime > 0 }
 
-func countdown(t time.Time, typ string) Node {
+// Countdown ticks down to t; typ is "running" or "before_start".
+func Countdown(t time.Time, typ string) Node {
 	return El("kn-contest-countdown", Attr("target_time", strconv.FormatInt(t.UnixMilli(), 10)), Attr("type", typ))
 }
 
-func badge(ctx context.Context, ok bool, yes, no string) Node {
+// YesNoBadge is a green badge with the translation of yes, or a red one with no.
+func YesNoBadge(ctx context.Context, ok bool, yes, no string) Node {
 	if ok {
-		return Span(Class("badge-lite bg-green-700 text-sm font-semibold"), ui.T(ctx, yes))
+		return ui.Badge(ui.Success, ui.T(ctx, yes))
 	}
-	return Span(Class("badge-lite bg-red-700 text-sm font-semibold"), ui.T(ctx, no))
+	return ui.Badge(ui.Danger, ui.T(ctx, no))
 }
 
 // BUG (kept from the template): if registration during contest is disabled, the USACO start button will not show up.
@@ -153,23 +155,23 @@ func sidebarRegistration(ctx context.Context, p Info) Node {
 	var state Node
 	switch {
 	case !c.Running() || !usacoStyle(c):
-		state = Span(Class("badge-lite"), ui.T(ctx, "registered"))
+		state = ui.Badge(ui.T(ctx, "registered"))
 	case reg.IndividualStartTime == nil:
-		state = startButton(ctx, c.ID, "btn btn-blue")
+		state = startButton(ctx, c.ID)
 	case reg.IndividualEndTime.Before(time.Now()):
-		state = Span(Class("badge-lite"), ui.T(ctx, "time_elapsed"))
+		state = ui.Badge(ui.T(ctx, "time_elapsed"))
 	default:
-		state = Span(Class("badge-lite"), ui.T(ctx, "started"))
+		state = ui.Badge(ui.T(ctx, "started"))
 	}
 	return Div(Class("my-2"), state)
 }
 
 func registerButton(ctx context.Context, id int) Node {
-	return Button(Class("btn btn-blue my-2"), Attr("onclick", fmt.Sprintf("bundled.registerForContest(%d)", id)), ui.T(ctx, "register_btn"))
+	return ui.Button(Class("my-2"), Attr("onclick", fmt.Sprintf("bundled.registerForContest(%d)", id)), ui.T(ctx, "register_btn"))
 }
 
-func startButton(ctx context.Context, id int, class string) Node {
-	return Button(Class(class), Attr("onclick", fmt.Sprintf("bundled.startContestRegistration(%d)", id)), ui.T(ctx, "start_contest"))
+func startButton(ctx context.Context, id int, attrs ...Node) Node {
+	return ui.Button(Group(attrs), Attr("onclick", fmt.Sprintf("bundled.startContestRegistration(%d)", id)), ui.T(ctx, "start_contest"))
 }
 
 func loginToRegister(ctx context.Context, reqPath string) Node {

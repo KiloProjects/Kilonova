@@ -26,11 +26,14 @@ func TestOAuthClients(t *testing.T) {
 	})
 	t.Run("admin overview links authors and returns to admin after delete", func(t *testing.T) {
 		got := uitest.Render(t, OAuthClients(ctx, OAuthClientsParams{Clients: clients, Authors: map[int]*kilonova.UserBrief{1: {Name: "alice"}}}))
-		uitest.Contains(t, got, `<a href="/profile/alice">alice</a>`, `name="back" value="admin"`, `<td class="kn-table-cell">-</td>`)
+		uitest.Contains(t, got, `<a href="/profile/alice">alice</a>`, `name="back" value="admin"`, `<td>-</td>`)
 		uitest.NotContains(t, got, `action="/settings/oauth"`)
 	})
-	t.Run("empty list shows the placeholder", func(t *testing.T) {
-		uitest.NotContains(t, uitest.Render(t, OAuthClients(ctx, OAuthClientsParams{})), "<table")
+	t.Run("empty list shows the placeholder and no alert", func(t *testing.T) {
+		uitest.NotContains(t, uitest.Render(t, OAuthClients(ctx, OAuthClientsParams{})), "<table", `role="alert"`)
+	})
+	t.Run("an error is announced in an alert, escaped", func(t *testing.T) {
+		uitest.Contains(t, uitest.Render(t, OAuthClients(ctx, OAuthClientsParams{Error: "<bad>"})), `role="alert"`, "&lt;bad&gt;</div>")
 	})
 }
 

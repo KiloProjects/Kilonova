@@ -26,58 +26,39 @@ func Archive(ctx context.Context, p ArchiveParams) Node {
 	pbID := t.Problem.ID
 	return Group{
 		problems.Topbar(ctx, t),
-		Form(ID("problemArchiveForm"), Class("segment-panel"), Method("GET"), Action(fmt.Sprintf("/assets/problem/%d/problemArchive", pbID)),
+		ui.FormPanel(ID("problemArchiveForm"), Method("GET"), Action(fmt.Sprintf("/assets/problem/%d/problemArchive", pbID)),
 			H2(ui.T(ctx, "gen_title")),
-			If(t.CanViewTests, Div(Class("block mb-2"),
-				archiveCheckboxLabel(ctx, "tests", "tests", true),
-				If(p.Settings != nil && !t.IsProblemEditor && p.Settings.CheckerName != "", P(Class("text-sm text-muted"), ui.T(ctx, "gen_checker_warning"))),
-			)),
-			archiveCheckbox(ctx, "attachments", "attachments", true),
-			If(t.IsProblemEditor, archiveCheckbox(ctx, "private_attachments", "privateAttachments", true)),
-			archiveCheckbox(ctx, "details", "gen_details", true),
-			archiveCheckbox(ctx, "tags", "gen_tags", true),
-			archiveCheckbox(ctx, "editors", "gen_editors", true),
-			archiveCheckbox(ctx, "submissions", "gen_submissions", true),
-			If(t.IsProblemEditor, archiveCheckbox(ctx, "all_submissions", "gen_all_submissions", false)),
+			// Each option's name is its query parameter, left out when unchecked.
+			If(t.CanViewTests, Group{
+				ui.Checkbox(ui.T(ctx, "tests"), Name("tests"), Value("true"), Checked()),
+				If(p.Settings != nil && !t.IsProblemEditor && p.Settings.CheckerName != "", ui.Help(ui.T(ctx, "gen_checker_warning"))),
+			}),
+			ui.Checkbox(ui.T(ctx, "attachments"), Name("attachments"), Value("true"), Checked()),
+			If(t.IsProblemEditor, ui.Checkbox(ui.T(ctx, "privateAttachments"), Name("private_attachments"), Value("true"), Checked())),
+			ui.Checkbox(ui.T(ctx, "gen_details"), Name("details"), Value("true"), Checked()),
+			ui.Checkbox(ui.T(ctx, "gen_tags"), Name("tags"), Value("true"), Checked()),
+			ui.Checkbox(ui.T(ctx, "gen_editors"), Name("editors"), Value("true"), Checked()),
+			ui.Checkbox(ui.T(ctx, "gen_submissions"), Name("submissions"), Value("true"), Checked()),
+			If(t.IsProblemEditor, ui.Checkbox(ui.T(ctx, "gen_all_submissions"), Name("all_submissions"), Value("true"))),
 			// Not an archive option: the endpoint refuses the download without it.
-			Div(Class("block my-4"), Label(Class("inline-flex items-center text-lg"),
-				Input(Class("form-checkbox"), Name("license_ack"), Value("true"), Type("checkbox"), Required()),
-				Span(Class("ml-2"), ui.T(ctx, "gen_license_ack")),
-			)),
+			Div(Class("block my-4"), ui.Checkbox(ui.T(ctx, "gen_license_ack"), Name("license_ack"), Value("true"), Required())),
 			Iff(p.CaptchaID != "", func() Node { return ui.Captcha(ctx, p.CaptchaID) }),
-			Button(Class("btn btn-blue"), Type("submit"), ui.T(ctx, "download")),
+			ui.SubmitButton(ui.T(ctx, "download")),
 		),
-		If(len(p.Tests) > 0, Div(Class("segment-panel"),
+		If(len(p.Tests) > 0, ui.Panel(
 			H2(ui.T(ctx, "individual_tests")),
-			Table(Class("kn-table kn-table-slim"),
-				THead(Tr(
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "id")),
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "input")),
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "output")),
-					Th(Class("kn-table-cell"), Scope("col"), ui.T(ctx, "score")),
-				)),
+			ui.Table(Class("w-auto"),
+				ui.TableHead(ui.T(ctx, "id"), ui.T(ctx, "input"), ui.T(ctx, "output"), ui.T(ctx, "score")),
 				TBody(Map(p.Tests, func(test *kilonova.Test) Node {
 					url := fmt.Sprintf("/assets/problem/%d/test/%d/", pbID, test.ID)
-					return Tr(Class("kn-table-row"),
-						Th(Class("kn-table-cell"), Scope("row"), Textf("%d.", test.VisibleID)),
-						Td(Class("kn-table-cell"), A(Class("btn btn-blue mr-2"), Href(url+"input"), Download(""), Text("Download input"))),
-						Td(Class("kn-table-cell"), A(Class("btn btn-blue"), Href(url+"output"), Download(""), Text("Download output"))),
-						Td(Class("kn-table-cell"), Text(test.Score.String())),
+					return Tr(
+						Th(Scope("row"), Textf("%d.", test.VisibleID)),
+						Td(ui.LinkButton(url+"input", Download(""), Text("Download input"))),
+						Td(ui.LinkButton(url+"output", Download(""), Text("Download output"))),
+						Td(Text(test.Score.String())),
 					)
 				})),
 			),
 		)),
 	}
-}
-
-// archiveCheckbox is one archive option; name is its query parameter, left out when unchecked.
-func archiveCheckbox(ctx context.Context, name, key string, checked bool) Node {
-	return Div(Class("block mb-2"), archiveCheckboxLabel(ctx, name, key, checked))
-}
-
-func archiveCheckboxLabel(ctx context.Context, name, key string, checked bool) Node {
-	return Label(Class("inline-flex items-center text-lg"),
-		Input(Class("form-checkbox"), Name(name), Value("true"), Type("checkbox"), If(checked, Checked())),
-		Span(Class("ml-2"), ui.T(ctx, key)),
-	)
 }

@@ -59,7 +59,7 @@ func Topbar(ctx context.Context, t *TopbarParams) Node {
 			pollMs = "5000"
 		}
 	}
-	return Div(Class("segment-panel"), If(pollMs != "", Data("qna-poll", pollMs)),
+	return ui.Panel(If(pollMs != "", Data("qna-poll", pollMs)),
 		H1(topbarHeading(ctx, t)),
 		Nav(Class("mt-1"), spaced(nav)),
 		If(problemPage && t.Contest != nil && t.Contest.Ended(), Div(ui.TRaw(ctx, "problem_contest_page_warning"))),

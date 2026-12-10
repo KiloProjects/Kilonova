@@ -33,7 +33,7 @@ func testSidebar(ctx context.Context, p TestsParams) Node {
 		items = append(items, sidebarItem{t.ID, t.VisibleID})
 	}
 	return sidebar(ctx, p.Topbar, sidebarParams{
-		page: "tests", path: "test", panelClass: "segment-panel",
+		page: "tests", path: "test",
 		headKey: "tests", addKey: "createTest", nthKey: "nthTest",
 		items: items,
 	})
@@ -44,53 +44,40 @@ func TestScores(ctx context.Context, p TestsParams) Node {
 	pb := p.Problem
 	return Group{page(ctx, p.Topbar,
 		testSidebar(ctx, p),
-		Div(Class("page-content-wrapper"),
-			If(len(p.Tests) > 0, Div(Class("segment-panel"),
+		ui.PageContent(
+			If(len(p.Tests) > 0, ui.Panel(
 				H2(Text("Actualizare teste")),
-				Table(Class("kn-table my-2"),
-					THead(
-						Th(Scope("col"), Class("w-1/4"), Input(Class("form-checkbox"), Type("checkbox"), ID("selectAllBox"), AutoComplete("off"))),
-						Th(Scope("col"), Class("w-1/4 text-center px-4 py-2"), Text("ID")),
+				ui.Table(Class("my-2"),
+					THead(Tr(
+						Th(Scope("col"), Class("w-1/4"), ui.CheckboxInput(ID("selectAllBox"), AutoComplete("off"))),
+						Th(Scope("col"), Class("w-1/4"), Text("ID")),
 						Th(Scope("col"), Class("w-1/2"), ui.T(ctx, "score")),
-					),
+					)),
 					TBody(
 						Map(p.Tests, func(t *kilonova.Test) Node {
 							id := strconv.Itoa(t.ID)
-							return Tr(ID("row-test-"+id), Class("kn-table-row"),
-								Td(Class("kn-table-cell"), Input(Class("form-checkbox"), Type("checkbox"), ID("pb-test-"+id), AutoComplete("off"))),
-								Td(Class("kn-table-cell"), Text(strconv.Itoa(t.VisibleID))),
-								Td(Class("kn-table-cell"), Input(Class("form-input"), Type("number"), ID("score-test-"+id), Value(t.Score.String()),
+							return Tr(ID("row-test-"+id),
+								Td(ui.CheckboxInput(ID("pb-test-"+id), AutoComplete("off"))),
+								Td(Text(strconv.Itoa(t.VisibleID))),
+								Td(ui.Input(Type("number"), ID("score-test-"+id), Value(t.Score.String()),
 									Min("0"), Max("100"), Step(scoreStep(pb)), AutoComplete("off"))),
 							)
 						}),
-						Tr(Class("kn-table-simple"),
-							Td(ColSpan("2"), Class("kn-table-cell")),
-							Td(ID("scoreOutput"), Class("kn-table-cell")),
-						),
+						Tr(Td(ColSpan("2")), Td(ID("scoreOutput"))),
 					),
 				),
-				Div(Class("block mb-2"),
-					Button(Class("btn btn-red mr-2"), Attr("onclick", "deleteTests()"), ui.T(ctx, "deleteTests")),
-					Text(" "),
-					Button(Class("btn btn-blue"), Attr("onclick", "updateTests()"), ui.T(ctx, "updateTestScores")),
+				ui.ButtonRow(Class("mb-2"),
+					ui.Button(ui.Danger, Attr("onclick", "deleteTests()"), ui.T(ctx, "deleteTests")),
+					ui.Button(Attr("onclick", "updateTests()"), ui.T(ctx, "updateTestScores")),
 				),
 			)),
-			Form(Class("segment-panel"), ID("test_add_form"),
+			ui.FormPanel(ID("test_add_form"),
 				H2(ui.T(ctx, "testArchive"), Text(" (200MB max)")),
-				Label(Class("block my-2"),
-					Span(Class("mr-2 text-xl"), ui.T(ctx, "archive"), Text(":")), Text(" "),
-					Input(ID("tests"), Type("file"), Class("form-input"), Accept(".zip"), Required()),
-				),
-				Label(Class("block my-2"),
-					Span(Class("mr-2 text-xl"), ui.T(ctx, "scoreParams"), Text(":")), Text(" "),
-					Input(ID("scoreParams"), Type("text"), Class("form-input"), AutoComplete("off")),
-				),
-				Label(Class("block my-2"),
-					Input(ID("forceStringIDs"), Class("form-checkbox"), Type("checkbox")), Text(" "),
-					Span(Class("form-label ml-2"), ui.T(ctx, "forceStringIDs")),
-				),
-				Button(Class("btn btn-blue mb-2"), ui.T(ctx, "button.upload")),
-				P(Class("text-muted text-sm"), ui.TRaw(ctx, "polygonArchiveWarn")),
+				ui.Field(ui.T(ctx, "archive"), ui.Input(ID("tests"), Type("file"), Accept(".zip"), Required())),
+				ui.Field(ui.T(ctx, "scoreParams"), ui.Input(ID("scoreParams"), Type("text"), AutoComplete("off"))),
+				ui.Checkbox(ui.T(ctx, "forceStringIDs"), ID("forceStringIDs")),
+				ui.SubmitButton(Class("mb-2"), ui.T(ctx, "button.upload")),
+				ui.Help(ui.TRaw(ctx, "polygonArchiveWarn")),
 			),
 		),
 	), script("test_scores.js", map[string]any{
@@ -105,42 +92,36 @@ func TestScores(ctx context.Context, p TestsParams) Node {
 func TestAdd(ctx context.Context, p TestsParams) Node {
 	pb := p.Problem
 	ioPanel := func(typ string) Node {
-		return Div(Class("segment-panel"),
+		return ui.Panel(
 			H2(ui.T(ctx, typ)),
-			Label(Class("block mb-2"),
-				Span(Class("form-label"), ui.T(ctx, "upload_method"), Text(":")), Text(" "),
-				Select(ID(typ+"_submit_style"), Class("form-select"), AutoComplete("off"),
+			ui.Field(ui.T(ctx, "upload_method"),
+				ui.Select(ID(typ+"_submit_style"), AutoComplete("off"),
 					Option(Value("text"), ui.T(ctx, "text_insert")),
 					Option(Value("file"), ui.T(ctx, "file")),
 				),
 			),
 			Label(ID(typ+"_textarea_label"), Class("block mb-2"),
-				Textarea(Class("form-textarea"), ID(typ+"_textarea"), Rows("15"), Style("width: 80%;")),
+				ui.Textarea(ID(typ+"_textarea"), Rows("15"), Style("width: 80%;")),
 			),
-			Label(ID(typ+"_file_label"), Class("block mb-2 hidden"),
-				Span(Class("form-label"), ui.T(ctx, "upload_file"), Text(":")), Text(" "),
-				Input(Class("form-input"), ID(typ+"_file"), Type("file"), AutoComplete("off")),
+			ui.Field(ui.T(ctx, "upload_file"), ID(typ+"_file_label"), Class("hidden"),
+				ui.Input(ID(typ+"_file"), Type("file"), AutoComplete("off")),
 			),
 		)
 	}
 	return Group{page(ctx, p.Topbar,
 		testSidebar(ctx, p),
-		Div(Class("page-content"),
+		ui.PageContent(Class("flex flex-col"), ui.Panel(Class("grow"),
 			Form(ID("test_create_form"),
 				H2(ui.T(ctx, "createTest")),
-				Label(Class("block my-2"),
-					Span(Class("form-label"), ui.T(ctx, "id"), Text(": ")),
-					Input(ID("vID"), Type("number"), Class("form-input"), Value(strconv.Itoa(p.NextVID)), Required()),
-				),
-				Label(Class("block my-2"),
-					Span(Class("form-label"), ui.T(ctx, "score"), Text(": ")),
-					Input(ID("score"), Type("number"), Class("form-input"), Min("0"), Max("100"), Step(scoreStep(pb)), Value("0"), Required()),
+				ui.Field(ui.T(ctx, "id"), ui.Input(ID("vID"), Type("number"), Value(strconv.Itoa(p.NextVID)), Required())),
+				ui.Field(ui.T(ctx, "score"),
+					ui.Input(ID("score"), Type("number"), Min("0"), Max("100"), Step(scoreStep(pb)), Value("0"), Required()),
 				),
 				ioPanel("input"),
 				ioPanel("output"),
-				Button(Class("btn btn-blue mb-2"), ui.T(ctx, "button.add")),
+				ui.SubmitButton(Class("mb-2"), ui.T(ctx, "button.add")),
 			),
-		),
+		)),
 	), script("test_add.js", map[string]any{"PBID": pb.ID})}
 }
 
@@ -151,14 +132,14 @@ func TestEdit(ctx context.Context, p TestsParams) Node {
 	ioArea := func(key, id, val string) Node {
 		return Div(Class("mb-3"),
 			H3(ui.T(ctx, key), Text(":")),
-			Textarea(Class("form-textarea"), Style("width:80%;"), Rows("15"), ID(id), Text(val)),
+			ui.Textarea(Style("width:80%;"), Rows("15"), ID(id), Text(val)),
 		)
 	}
 	reupload := func(name, key string) Node {
-		return Div(Class("block my-2"),
-			Input(Class("form-checkbox"), ID(name+"Checkbox"), Type("checkbox")), Text(" "),
-			Span(ID(name+"Label"), Class("form-label text-muted"), ui.T(ctx, key), Text(":")), Text(" "),
-			Input(Class("form-input"), ID(name), Type("file"), Disabled()),
+		// The checkbox enables the file input (test_edit.js); each control has its own name.
+		return ui.ButtonRow(
+			ui.Checkbox(Span(ID(name+"Label"), Class("text-muted"), ui.T(ctx, key)), ID(name+"Checkbox")),
+			ui.Input(ID(name), Type("file"), Disabled(), Aria("label", ui.TS(ctx, key))),
 		)
 	}
 	// The original value is only compared against when it was replaced by a message.
@@ -171,39 +152,35 @@ func TestEdit(ctx context.Context, p TestsParams) Node {
 	}
 	return Group{page(ctx, p.Topbar,
 		testSidebar(ctx, p),
-		Div(Class("page-content-wrapper"),
-			Div(Class("segment-panel"),
+		ui.PageContent(
+			ui.Panel(
 				H2(ui.T(ctx, "updateTest", t.VisibleID)),
 				Form(ID("test_id_edit_form"),
-					Label(Class("block my-2"),
-						Span(Class("mr-2 text-xl"), Text("ID: ")),
-						Input(ID("vID"), Type("number"), Class("form-input"), Value(strconv.Itoa(t.VisibleID)), Min("0"), Required()),
+					ui.Field(Text("ID"), ui.Input(ID("vID"), Type("number"), Value(strconv.Itoa(t.VisibleID)), Min("0"), Required())),
+					ui.Field(ui.T(ctx, "score"),
+						ui.Input(ID("score"), Type("number"), Value(t.Score.String()), Min("0"), Max("100"), Step(scoreStep(pb)), Required()),
 					),
-					Label(Class("block my-2"),
-						Span(Class("mr-2 text-xl"), ui.T(ctx, "score"), Text(": ")),
-						Input(ID("score"), Type("number"), Class("form-input"), Value(t.Score.String()), Min("0"), Max("100"), Step(scoreStep(pb)), Required()),
+					ui.ButtonRow(
+						ui.SubmitButton(ui.T(ctx, "button.update")),
+						ui.Button(ui.Danger, ID("test_del_button"), ui.T(ctx, "button.delete")),
 					),
-					Button(Class("btn btn-blue mr-2"), ui.T(ctx, "button.update")),
-					Text(" "),
-					Button(ID("test_del_button"), Type("button"), Class("btn btn-red"), ui.T(ctx, "button.delete")),
 				),
-				Div(Class("my-2"),
-					A(Class("btn btn-blue mr-2"), Href(assetURL+"/input"), Attr("download"), Text("Download input")),
-					Text(" "),
-					A(Class("btn btn-blue"), Href(assetURL+"/output"), Attr("download"), Text("Download output")),
+				ui.ButtonRow(Class("my-2"),
+					ui.LinkButton(assetURL+"/input", Attr("download"), Text("Download input")),
+					ui.LinkButton(assetURL+"/output", Attr("download"), Text("Download output")),
 				),
 				Form(ID("test_edit_form"),
 					ioArea("input", "input", p.Data.In),
 					ioArea("output", "output", p.Data.Out),
-					Button(Class("btn btn-blue mb-2"), ui.T(ctx, "button.update")),
+					ui.SubmitButton(Class("mb-2"), ui.T(ctx, "button.update")),
 				),
 			),
-			Div(Class("segment-panel"),
+			ui.Panel(
 				H2(ui.T(ctx, "updateTestFiles")),
 				Form(ID("test_reupload_form"), AutoComplete("off"),
 					reupload("newInput", "input"),
 					reupload("newOutput", "output"),
-					Button(Class("btn btn-blue"), ui.T(ctx, "button.update")),
+					ui.SubmitButton(ui.T(ctx, "button.update")),
 				),
 			),
 		),

@@ -29,19 +29,16 @@ func SignupPage(ctx context.Context, params SignupParams) Node {
 		return H1(ui.T(ctx, "disabled_signup"))
 	}
 	lang := cmp.Or(params.Language, util.LanguageContext(ctx))
-	field := func(key string, input Node) Node {
-		return Label(Class("block mb-2"), Span(ui.T(ctx, key)), Text(" "), input)
-	}
 	return ui.CenteredLayout(
-		Form(Class("segment-panel"), ID("signup_form"), Method("POST"), Action("/signup"),
+		ui.FormPanel(ID("signup_form"), Method("POST"), Action("/signup"),
 			H1(Class("mb-4 text-center"), ui.T(ctx, "auth.signup")),
-			If(params.ErrorMessage != "", P(Class("text-red-500"), Text(params.ErrorMessage))),
+			If(params.ErrorMessage != "", ui.Alert(ui.Danger, Text(params.ErrorMessage))),
 			If(params.Back != "", Input(Type("hidden"), Name("back"), Value(params.Back))),
-			field("email", Input(Class("form-input w-full"), Type("email"), ID("email"), Name("email"), Value(params.Email), AutoComplete("email"), Required())),
-			field("username", Input(Class("form-input w-full"), Type("text"), ID("name"), Name("username"), Value(params.Username), MinLength("3"), MaxLength("24"), AutoComplete("username"), Required())),
-			field("password", Input(Class("form-input w-full"), Type("password"), ID("pwd"), Name("password"), MinLength("6"), MaxLength("72"), AutoComplete("new-password"), Required())),
-			field("passwordCheck", Input(Class("form-input w-full"), Type("password"), ID("pwd_check"), Name("password_confirm"), MinLength("6"), MaxLength("72"), AutoComplete("new-password"), Required())),
-			field("displayLang", Select(ID("langSelect"), Name("language"), Class("form-select w-full"),
+			ui.Field(ui.T(ctx, "email"), ui.Input(Class("w-full"), Type("email"), ID("email"), Name("email"), Value(params.Email), AutoComplete("email"), Required())),
+			ui.Field(ui.T(ctx, "username"), ui.Input(Class("w-full"), Type("text"), ID("name"), Name("username"), Value(params.Username), MinLength("3"), MaxLength("24"), AutoComplete("username"), Required())),
+			ui.Field(ui.T(ctx, "password"), ui.Input(Class("w-full"), Type("password"), ID("pwd"), Name("password"), MinLength("6"), MaxLength("72"), AutoComplete("new-password"), Required())),
+			ui.Field(ui.T(ctx, "passwordCheck"), ui.Input(Class("w-full"), Type("password"), ID("pwd_check"), Name("password_confirm"), MinLength("6"), MaxLength("72"), AutoComplete("new-password"), Required())),
+			ui.Field(ui.T(ctx, "displayLang"), ui.Select(ID("langSelect"), Name("language"), Class("w-full"),
 				Option(Value("ro"), If(lang == "ro", Selected()), Text("🇷🇴 Română")),
 				Option(Value("en"), If(lang == "en", Selected()), Text("🇬🇧 English")),
 			)),
@@ -74,19 +71,16 @@ const signupJS = `
 // ForgotPasswordPage is the form asking for a password reset email. sent replaces the form with the confirmation.
 func ForgotPasswordPage(ctx context.Context, captchaID, email, errorMessage string, sent bool) Node {
 	if sent {
-		return ui.CenteredLayout(Div(Class("segment-panel"),
+		return ui.CenteredLayout(ui.Panel(
 			H1(Class("mb-4 text-center"), ui.T(ctx, "auth.forgot_pwd")),
 			P(ui.T(ctx, "auth.forgot_pwd.sent")),
 		))
 	}
 	return ui.CenteredLayout(
-		Form(Class("segment-panel"), ID("pwd_forgot_form"), Method("POST"), Action("/forgot_pwd"),
+		ui.FormPanel(ID("pwd_forgot_form"), Method("POST"), Action("/forgot_pwd"),
 			H1(Class("mb-4 text-center"), ui.T(ctx, "auth.forgot_pwd")),
-			If(errorMessage != "", P(Class("text-red-500"), Text(errorMessage))),
-			Label(Class("block mb-2"),
-				Span(Class("form-label"), ui.T(ctx, "email")), Text(" "),
-				Input(Class("form-input w-full"), Type("email"), ID("pwd_email"), Name("email"), Value(email), Required()),
-			),
+			If(errorMessage != "", ui.Alert(ui.Danger, Text(errorMessage))),
+			ui.Field(ui.T(ctx, "email"), ui.Input(Class("w-full"), Type("email"), ID("pwd_email"), Name("email"), Value(email), Required())),
 			Iff(captchaID != "", func() Node { return ui.Captcha(ctx, captchaID) }),
 			ui.SubmitButton(Class("block"), ui.T(ctx, "recover")),
 		),
@@ -95,15 +89,12 @@ func ForgotPasswordPage(ctx context.Context, captchaID, email, errorMessage stri
 
 func ResetPasswordPage(ctx context.Context, u *kilonova.UserFull, requestID, errorMessage string) Node {
 	pwd := func(key, name string) Node {
-		return Label(Class("block mb-2"),
-			Span(Class("form-label"), ui.T(ctx, key)), Text(" "),
-			Input(Class("form-input w-full"), Type("password"), AutoComplete("new-password"), Name(name), MinLength("6"), MaxLength("72"), Required()),
-		)
+		return ui.Field(ui.T(ctx, key), ui.Input(Class("w-full"), Type("password"), AutoComplete("new-password"), Name(name), MinLength("6"), MaxLength("72"), Required()))
 	}
 	return ui.CenteredLayout(
-		Form(Class("segment-panel"), ID("pwd_reset_form"), Method("POST"), Action("/resetPassword/"+url.PathEscape(requestID)),
+		ui.FormPanel(ID("pwd_reset_form"), Method("POST"), Action("/resetPassword/"+url.PathEscape(requestID)),
 			H1(Class("mb-4 text-center"), ui.T(ctx, "resetTitle", u.Name)),
-			If(errorMessage != "", P(Class("text-red-500"), Text(errorMessage))),
+			If(errorMessage != "", ui.Alert(ui.Danger, Text(errorMessage))),
 			// Lets password managers match the new password to the account
 			Input(Type("email"), Class("hidden"), AutoComplete("username"), Value(u.Email)),
 			pwd("newPwd", "password"),
@@ -114,10 +105,10 @@ func ResetPasswordPage(ctx context.Context, u *kilonova.UserFull, requestID, err
 }
 
 func PasswordResetDone(ctx context.Context) Node {
-	return ui.CenteredLayout(Div(Class("segment-panel"),
+	return ui.CenteredLayout(ui.Panel(
 		H1(Class("mb-4 text-center"), ui.T(ctx, "reset_pwd")),
 		P(Class("mb-2"), ui.T(ctx, "auth.reset_pwd.done")),
-		A(Href("/login"), Class("btn btn-blue"), ui.T(ctx, "auth.login")),
+		ui.LinkButton("/login", ui.T(ctx, "auth.login")),
 	))
 }
 

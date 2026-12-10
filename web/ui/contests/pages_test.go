@@ -113,11 +113,11 @@ func TestEdit(t *testing.T) {
 	t.Run("non-admin", func(t *testing.T) {
 		got := uitest.Render(t, Edit(ctx, p))
 		uitest.Contains(t, got, `value="1,2"`, `const contest_id = 8;`, `"/contest/8/createInvitation"`,
-			`<label id="icpcPenaltyLabel" class="block mb-2">`, `id="freezeLabel" class="block hidden mb-2"`,
+			`<label id="icpcPenaltyLabel" class="block my-2">`, `<label id="freezeLabel" class="hidden block my-2">`,
 			`document.getElementById("freeze_time").value = "";`, `setDatetime("start_time", "`+start.Format("2006-01-02T15:04:05"),
 			`<s>inv</s>`, `1 / 1`, `href="/profile/bob"`, `onclick="copyInvitationURL(&#34;inv&#34;)"`,
 			`<a href="/problems/1">A</a> - cpp`, `<a href="/problems/9">???</a>`, `href="https://moss/x"`,
-			"${contest_id}", `id="contest_type" type="text" class="form-select text-muted"`)
+			"${contest_id}", `id="contest_type" type="text" class="text-muted form-select" value="virtual" disabled`)
 		uitest.NotContains(t, got, `id="force_register_form"`, `id="contest_pblist_form"`, `id="deleteContestButton"`, `onclick="invalidateInvite(`)
 	})
 	t.Run("admin proposer, virtual, not started", func(t *testing.T) {
@@ -128,7 +128,7 @@ func TestEdit(t *testing.T) {
 		q.Contest, q.IsAdmin, q.IsProposer, q.Invitations = &cc, true, true, nil
 		got := uitest.Render(t, Edit(ctx, q))
 		uitest.Contains(t, got, `id="force_register_form"`, "/contest/8/forceRegister", `id="contest_pblist_form"`, `id="deleteContestButton"`)
-		uitest.NotContains(t, got, `onclick="createMOSS()"`, "kn-table", `class="form-select text-muted"`)
+		uitest.NotContains(t, got, `onclick="createMOSS()"`, "kn-table", `class="text-muted form-select"`)
 	})
 }
 

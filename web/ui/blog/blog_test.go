@@ -62,7 +62,7 @@ func TestView(t *testing.T) {
 		Attachments: []*kilonova.Attachment{{ID: 1, Name: "<a>", Size: 10}},
 		Variants:    vs, SelectedVariant: &kilonova.StatementVariant{Language: "ro", Format: "pdf"},
 	}))
-	uitest.Contains(t, got, "<p>hi</p>", `<option value="ro-pdf-" selected>`, `href="/assets/blogPost/s/attachment/&lt;a&gt;"`, `id="att-size-1">10</span>`)
+	uitest.Contains(t, got, "<p>hi</p>", `<option value="ro-pdf-" selected>`, `href="/assets/blogPost/s/attachment/&lt;a&gt;"`, `id="att-size-1"`, ">10</span>")
 	uitest.NotContains(t, got, "created_at", "posted_at", "Created at")
 
 	got = uitest.Render(t, View(anon, ViewParams{Topbar: TopbarParams{Post: post, Page: "view", IsPostEditor: true}, Variants: vs[:1]}))
@@ -74,7 +74,7 @@ func TestEditIndex(t *testing.T) {
 	evil := &kilonova.BlogPost{ID: 4, Title: "</script>", Slug: "s", Visible: true}
 	got := uitest.Render(t, EditIndex(anon, TopbarParams{Post: evil, Page: "editIndex", IsPostEditor: true},
 		editors.StatementEditorParams{Variant: &kilonova.StatementVariant{Language: "en"}, APIPrefix: "/blogPosts/4"}))
-	uitest.Contains(t, got, `const post = {"id":4,`, `"title":"\u003c/script\u003e"`, `value="&lt;/script&gt;"`, `id="post_visibility_check" checked>`, `const apiPrefix = "/blogPosts/4";`)
+	uitest.Contains(t, got, `const post = {"id":4,`, `"title":"\u003c/script\u003e"`, `value="&lt;/script&gt;"`, `id="post_visibility_check" checked`, `const apiPrefix = "/blogPosts/4";`)
 }
 
 func TestCreate(t *testing.T) {

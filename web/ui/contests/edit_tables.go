@@ -11,28 +11,23 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
-func tableHead(ctx context.Context, keys ...string) Node {
-	return THead(Tr(Map(keys, func(k string) Node {
-		return Th(Class("kn-table-cell"), Scope("col"), Iff(k != "", func() Node { return ui.T(ctx, k) }))
-	})))
-}
-
 func invitations(ctx context.Context, invs []*kilonova.ContestInvitation, inviters map[int]*kilonova.UserBrief) Node {
 	table := P(ui.T(ctx, "noInvitations"))
 	if len(invs) > 0 {
-		table = Table(Class("kn-table"),
-			tableHead(ctx, "id", "created_at", "author", "inviteUses", "expired"),
+		table = ui.Table(
+			ui.TableHead(ui.T(ctx, "id"), ui.T(ctx, "created_at"), ui.T(ctx, "author"), ui.T(ctx, "inviteUses"), ui.T(ctx, "expired")),
 			TBody(ID("invitationsTableBody"), Map(invs, func(inv *kilonova.ContestInvitation) Node {
 				return invitationRow(ctx, inv, inviters)
 			})),
 		)
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(ui.T(ctx, "header.contest.invitations")),
 		table,
-		Button(Attr("onclick", "createInvite(-1)"), Class("my-2 btn btn-blue"), ui.T(ctx, "createInvitation")),
-		Text(" "),
-		Button(Attr("onclick", "createInvite(1)"), Class("my-2 btn btn-blue"), ui.T(ctx, "createSingleUseInvitation")),
+		ui.ButtonRow(Class("my-2"),
+			ui.Button(Attr("onclick", "createInvite(-1)"), ui.T(ctx, "createInvitation")),
+			ui.Button(Attr("onclick", "createInvite(1)"), ui.T(ctx, "createSingleUseInvitation")),
+		),
 	)
 }
 
@@ -56,22 +51,22 @@ func invitationRow(ctx context.Context, inv *kilonova.ContestInvitation, inviter
 	if invalid {
 		idText = S(idText)
 	}
-	return Tr(Class("kn-table-row"),
-		Th(Class("kn-table-cell"), Scope("row"),
+	return Tr(
+		Th(Scope("row"),
 			A(Href("/contests/invite/"+inv.ID), idText),
 			Text(" "),
 			Button(Attr("onclick", "copyInvitationURL("+id+")"), Class("ml-2 tag tag-other"), I(Class("fas fa-copy"))),
 			Text(" "),
 			Button(Attr("onclick", "bundled.inviteQRCode("+id+")"), Class("ml-1 tag tag-author"), I(Class("fas fa-qrcode"))),
 		),
-		Td(Class("kn-table-cell"), ui.ServerTimestamp(inv.CreatedAt)),
-		Td(Class("kn-table-cell"), author),
-		Td(Class("kn-table-cell"), Text(fmt.Sprintf("%d / %s", inv.RedeemCount, maxUses))),
-		Td(Class("kn-table-cell"),
+		Td(ui.ServerTimestamp(inv.CreatedAt)),
+		Td(author),
+		Td(Text(fmt.Sprintf("%d / %s", inv.RedeemCount, maxUses))),
+		Td(
 			Text(strconv.FormatBool(invalid)),
 			If(!invalid, Group{
 				Text(" "),
-				Button(Attr("onclick", "invalidateInvite("+id+")"), Class("btn btn-red ml-2"), ui.T(ctx, "invalidate")),
+				ui.Button(ui.Danger, Attr("onclick", "invalidateInvite("+id+")"), Class("ml-2"), ui.T(ctx, "invalidate")),
 			}),
 		),
 	)
@@ -84,8 +79,8 @@ func mossResults(ctx context.Context, subs []*kilonova.MOSSSubmission, pbs []*ki
 	}
 	table := P(ui.T(ctx, "noMOSSHistory"))
 	if len(subs) > 0 {
-		table = Table(Class("kn-table"),
-			tableHead(ctx, "id", "created_at", "problemSingle", "subcount", ""),
+		table = ui.Table(
+			ui.TableHead(ui.T(ctx, "id"), ui.T(ctx, "created_at"), ui.T(ctx, "problemSingle"), ui.T(ctx, "subcount"), Text("")),
 			// Duplicate id kept from the template.
 			TBody(ID("invitationsTableBody"), Map(subs, func(s *kilonova.MOSSSubmission) Node {
 				name, ok := names[s.ProblemID]
@@ -94,24 +89,24 @@ func mossResults(ctx context.Context, subs []*kilonova.MOSSSubmission, pbs []*ki
 				}
 				var link Node = Group{I(Class("fas fa-spinner animate-spin")), Text(" "), ui.T(ctx, "waiting")}
 				if s.URL != "" {
-					link = A(Class("btn btn-blue"), Href(s.URL), ui.T(ctx, "view"))
+					link = ui.LinkButton(s.URL, ui.T(ctx, "view"))
 				}
-				return Tr(Class("kn-table-row"),
-					Th(Class("kn-table-cell"), Scope("row"), Text(strconv.Itoa(s.ID))),
-					Td(Class("kn-table-cell"), ui.ServerTimestamp(s.CreatedAt)),
-					Td(Class("kn-table-cell"),
+				return Tr(
+					Th(Scope("row"), Text(strconv.Itoa(s.ID))),
+					Td(ui.ServerTimestamp(s.CreatedAt)),
+					Td(
 						A(Href(fmt.Sprintf("/problems/%d", s.ProblemID)), Text(name)),
 						Text(" - "+s.Language),
 					),
-					Td(Class("kn-table-cell"), Text(strconv.Itoa(s.SubCount))),
-					Td(Class("kn-table-cell"), link),
+					Td(Text(strconv.Itoa(s.SubCount))),
+					Td(link),
 				)
 			})),
 		)
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(Class("inline-block mb-2"), ui.T(ctx, "header.contest.moss")),
 		table,
-		Button(Attr("onclick", "createMOSS()"), Class("my-2 btn btn-blue"), ui.T(ctx, "createMOSS")),
+		ui.Button(Attr("onclick", "createMOSS()"), Class("my-2"), ui.T(ctx, "createMOSS")),
 	)
 }

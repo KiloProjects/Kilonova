@@ -24,6 +24,6 @@ func TestNewForm(t *testing.T) {
 		require.NotContains(t, got, "preApproved")
 	})
 	t.Run("admins can pre-approve", func(t *testing.T) {
-		require.Contains(t, render(context.WithValue(base, user.AuthedUserKey, &kilonova.UserBrief{ID: 1, Admin: true})), `name="preApproved" type="checkbox" checked`)
+		require.Contains(t, render(context.WithValue(base, user.AuthedUserKey, &kilonova.UserBrief{ID: 1, Admin: true})), `type="checkbox" name="preApproved" checked`)
 	})
 }

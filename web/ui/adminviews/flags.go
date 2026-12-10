@@ -38,21 +38,16 @@ type namedFlag interface {
 
 func boolField(ctx context.Context, f config.Flag[bool]) Node {
 	v := f.Get(ctx)
-	return Div(Class("block"),
-		Label(Class("inline-flex items-center text-lg"),
-			Input(Class("form-checkbox"), Type("checkbox"), flagAttrs(f, kindBool, strconv.FormatBool(v)), If(v, Checked()), AutoComplete("off")), Text(" "),
-			Span(Class("ml-2"), Text(f.HumanName())), Text(" "),
-			Span(Class("ml-2 text-sm text-muted"), Text("("+f.InternalName()+")")),
-		),
-	)
+	return ui.Checkbox(flagLabel(f), flagAttrs(f, kindBool, strconv.FormatBool(v)), If(v, Checked()), AutoComplete("off"))
 }
 
 func valueField(f namedFlag, kind, value, inputType string) Node {
-	return Label(Class("block my-2"),
-		Span(Text(f.HumanName())), Text(" "),
-		Span(Class("mr-2 text-sm text-muted"), Text("("+f.InternalName()+")")), Text(" "),
-		Input(Class("form-input w-full"), Type(inputType), flagAttrs(f, kind, value), Value(value), AutoComplete("off")),
-	)
+	return ui.Field(flagLabel(f), ui.Input(Class("w-full"), Type(inputType), flagAttrs(f, kind, value), Value(value), AutoComplete("off")))
+}
+
+// flagLabel is the flag's description followed by its key.
+func flagLabel(f namedFlag) Node {
+	return Group{Text(f.HumanName() + " "), Span(Class("text-sm text-muted"), Text("("+f.InternalName()+")"))}
 }
 
 func flagAttrs(f namedFlag, kind, value string) Node {
@@ -103,19 +98,18 @@ func flatFlags(ctx context.Context, params PanelParams) Node {
 	section := func(key string, names []string) Node {
 		return flagSection(ctx, key, len(names), fields(ctx, names))
 	}
-	return Details(ID("flatFlags"), Class("segment-panel"),
-		Summary(H2(Class("inline-block text-2xl"), ui.T(ctx, "config.title"))),
+	return ui.CollapsiblePanel(ui.T(ctx, "config.title"), ID("flatFlags"),
 		Form(ID("flagsForm"), Data(flagsFormKey, ""), AutoComplete("off"),
 			section("boolFlags", splitSecrets(params.BoolFlags, &secrets)),
 			section("stringFlags", splitSecrets(params.StringFlags, &secrets)),
 			section("intFlags", splitSecrets(params.IntFlags, &secrets)),
 			section("intArrayFlags", splitSecrets(params.IntArrayFlags, &secrets)),
 			section("strArrayFlags", splitSecrets(params.StrArrayFlags, &secrets)),
-			Details(ID("secretFlags"), Class("segment-panel"),
+			ui.PanelAs(Details, ID("secretFlags"),
 				Summary(H3(Class("inline-block"), ui.T(ctx, "config.secret_flags"))),
 				fields(ctx, secrets),
 			),
-			Button(Type("submit"), Class("btn btn-blue"), ui.T(ctx, "button.update")),
+			ui.SubmitButton(ui.T(ctx, "button.update")),
 		),
 	)
 }
@@ -139,18 +133,15 @@ func fields(ctx context.Context, names []string) Node {
 
 // flagsTransfer holds the export (with an opt-in for secrets) and import controls.
 func flagsTransfer(ctx context.Context) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		H2(Class("text-2xl"), ui.T(ctx, "flags_transfer.title")),
-		Div(Class("my-2"),
-			Label(Class("inline-flex items-center"),
-				Input(Class("form-checkbox"), Type("checkbox"), ID("exportSecrets"), AutoComplete("off")),
-				Span(Class("ml-2"), ui.T(ctx, "flags_transfer.include_secrets")),
-			), Text(" "),
-			Button(Type("button"), ID("exportFlags"), Class("btn btn-blue ml-2"), ui.T(ctx, "flags_transfer.export")),
+		ui.ButtonRow(
+			ui.Checkbox(ui.T(ctx, "flags_transfer.include_secrets"), ID("exportSecrets"), AutoComplete("off")),
+			ui.Button(ID("exportFlags"), ui.T(ctx, "flags_transfer.export")),
 		),
-		Div(Class("my-2"),
-			Input(Type("file"), ID("importFile"), Accept("application/json,.json"), Class("form-input")), Text(" "),
-			Button(Type("button"), ID("importFlags"), Class("btn btn-blue ml-2"), ui.T(ctx, "flags_transfer.import")),
+		ui.ButtonRow(Class("my-2"),
+			ui.Input(Type("file"), ID("importFile"), Accept("application/json,.json")),
+			ui.Button(ID("importFlags"), ui.T(ctx, "flags_transfer.import")),
 		),
 		Div(ID("importResult"), Class("my-2")),
 		Script(Raw(flagsTransferJS)),
@@ -210,12 +201,9 @@ func Settings(ctx context.Context) Node {
 		H1(ui.T(ctx, "settings.title")),
 		Form(ID("settingsForm"), Data(flagsFormKey, ""), AutoComplete("off"),
 			Map(settingsGroups, func(g settingsGroup) Node {
-				return Div(Class("segment-panel"),
-					H2(ui.T(ctx, g.titleKey)),
-					fields(ctx, g.flags),
-				)
+				return ui.Panel(H2(ui.T(ctx, g.titleKey)), fields(ctx, g.flags))
 			}),
-			Button(Type("submit"), Class("btn btn-blue"), ui.T(ctx, "button.update")),
+			ui.SubmitButton(ui.T(ctx, "button.update")),
 		),
 		Script(Raw(flagsJS)),
 	}
@@ -226,18 +214,15 @@ func Settings(ctx context.Context) Node {
 func Flashes(ctx context.Context) Node {
 	return Group{
 		H1(ui.T(ctx, "flashes.title")),
-		Form(ID("flashesForm"), Class("segment-panel"), Data("flag", flags.HiddenFlashes.InternalName()), AutoComplete("off"),
+		ui.FormPanel(ID("flashesForm"), Data("flag", flags.HiddenFlashes.InternalName()), AutoComplete("off"),
 			Map(flashes.All(), func(f flashes.Flash) Node {
-				return Div(Class("block my-2"),
-					Label(Class("inline-flex items-center text-lg"),
-						Input(Class("form-checkbox"), Type("checkbox"), Data("flash", f.Name()), If(flashes.IsHidden(ctx, f), Checked())), Text(" "),
-						Span(Class("ml-2"), ui.T(ctx, "flashes.hide")), Text(" "),
-						Code(Class("ml-2 text-sm"), Text(f.Name())),
-					),
-					P(Class("text-muted ml-6"), Text(f.Description())),
-				)
+				return Group{
+					ui.Checkbox(Group{ui.T(ctx, "flashes.hide"), Text(" "), Code(Class("ml-2 text-sm"), Text(f.Name()))},
+						Data("flash", f.Name()), If(flashes.IsHidden(ctx, f), Checked())),
+					P(Class("text-muted ml-6 -mt-2"), Text(f.Description())),
+				}
 			}),
-			Button(Type("submit"), Class("btn btn-blue"), ui.T(ctx, "button.update")),
+			ui.SubmitButton(ui.T(ctx, "button.update")),
 		),
 		Script(Raw(flagsJS)),
 		Script(Raw(flashesJS)),

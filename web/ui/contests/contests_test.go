@@ -24,7 +24,7 @@ func TestBrief(t *testing.T) {
 		uitest.Contains(t, uitest.Render(t, Brief(ctx, Info{Contest: future, CanJoin: true, Authed: true})), `onclick="bundled.registerForContest(2)"`)
 	})
 	t.Run("editor sees badges", func(t *testing.T) {
-		uitest.Contains(t, uitest.Render(t, Brief(ctx, Info{Contest: future, IsEditor: true})), "bg-red-700")
+		uitest.Contains(t, uitest.Render(t, Brief(ctx, Info{Contest: future, IsEditor: true})), ">Invisible</span>", ">Closed</span>")
 	})
 }
 

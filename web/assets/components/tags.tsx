@@ -291,7 +291,7 @@ export function selectTags(initialSelected: Tag[], canCreate: boolean = false, t
 							</div>
 							<input
 								type="input"
-								class="form-input block my-2"
+								class="form-input my-2"
 								placeholder={getText("search_tag")}
 								onInput={(e) => {
 									setSearchVal(e.currentTarget.value);

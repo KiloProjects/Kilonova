@@ -253,17 +253,17 @@ func SubsViewer(ctx context.Context, params SubsViewerParams) Node {
 		)
 	}
 
-	return Div(Class("page-holder mt-0"),
+	return ui.Page(Class("mt-0"),
 		If(params.InPlace, Group{
 			ID("subs-viewer"), Data("inplace", ""),
 			// :inherited: the sort links, the filter form and the pagination buttons below issue the requests.
 			Attr("hx-target:inherited", "this"), Attr("hx-select:inherited", "#subs-viewer"),
 			Attr("hx-swap:inherited", "outerHTML"), Attr("hx-replace-url:inherited", "true"),
 		}),
-		Aside(Class("page-sidebar lg:order-last"),
-			Div(Class("segment-panel"), H2(ui.T(ctx, "filters")), filterForm(ctx, params)),
+		ui.Sidebar(Class("lg:order-last"),
+			ui.Panel(H2(ui.T(ctx, "filters")), filterForm(ctx, params)),
 		),
-		Div(Class("page-content"),
+		ui.PageContent(Class("flex flex-col"), ui.Panel(Class("grow"),
 			If(params.Title != "", H1(Text(params.Title))),
 			H2(Class("inline-block"), Text(rezStr(ctx, subs.Count, subs.Truncated))),
 			Div(Class("flex justify-center"), ui.Paginator(ui.PaginatorConfig{Page: q.Page, NumPages: params.NumPages, ContextSize: 2, ShowArrows: true})),
@@ -271,9 +271,9 @@ func SubsViewer(ctx context.Context, params SubsViewerParams) Node {
 				p := subs.Problems[*q.ProblemID]
 				return P(ui.T(ctx, "problemSingle"), Text(" "), A(Href(fmt.Sprintf("/problems/%d", p.ID)), Text(p.Name)))
 			}),
-			If(len(subs.Submissions) > 0, Div(Table(Class("kn-table"),
+			If(len(subs.Submissions) > 0, Div(ui.Table(ui.Compact,
 				THead(Tr(
-					Th(Scope("col"), Class("w-20 text-center px-4 py-2"), ui.T(ctx, "id")),
+					Th(Scope("col"), Class("w-20"), ui.T(ctx, "id")),
 					Th(Scope("col"), ui.T(ctx, "author")),
 					sortHeader("cursor-pointer", "uploadDate", "id"),
 					If(allProblems, Th(Scope("col"), ui.T(ctx, "problemSingle"))),
@@ -287,7 +287,7 @@ func SubsViewer(ctx context.Context, params SubsViewerParams) Node {
 				})),
 			))),
 			If(len(subs.Submissions) == 0, Div(Class("text-4xl mx-auto my-auto w-full mt-10 mb-10 text-center"), ui.T(ctx, "noSubFound"))),
-		),
+		)),
 		Script(Raw(`function copyQuery() {
 	navigator.clipboard
 		.writeText(window.location.origin + window.location.pathname + window.location.search)
@@ -302,7 +302,6 @@ func SubsViewer(ctx context.Context, params SubsViewerParams) Node {
 }
 
 func subRow(ctx context.Context, subs *sudoapi.Submissions, sub *kilonova.Submission, allProblems bool) Node {
-	cell := func(children ...Node) Node { return Td(Class("text-center px-2 py-1"), Group(children)) }
 	author := Text("-")
 	if u, ok := subs.Users[sub.UserID]; ok {
 		author = A(Href("/profile/"+u.Name), Text(u.Name))
@@ -313,13 +312,13 @@ func subRow(ctx context.Context, subs *sudoapi.Submissions, sub *kilonova.Submis
 		if p, ok := subs.Problems[sub.ProblemID]; ok {
 			problem = A(Href(contestProblemURL(sub.ContestID, p.ID)), Text(p.Name))
 		}
-		third = cell(problem)
+		third = Td(problem)
 	} else {
 		size := Span(Text("-"))
 		if sub.CodeSize > 0 {
 			size = Span(Text(sizeFormatter(sub.CodeSize)))
 		}
-		third = cell(size)
+		third = Td(size)
 	}
 	time, mem := Text("-"), Text("-")
 	if sub.MaxTime != -1 {
@@ -328,14 +327,14 @@ func subRow(ctx context.Context, subs *sudoapi.Submissions, sub *kilonova.Submis
 	if sub.MaxMemory != -1 {
 		mem = Text(sizeFormatter(sub.MaxMemory * 1024))
 	}
-	return Tr(Class("kn-table-row"),
-		Th(Scope("row"), Class("text-center px-2 py-1"), Text(strconv.Itoa(sub.ID))),
-		Td(Class("px-2 py-1"), author),
-		cell(ui.ServerTimestamp(sub.CreatedAt)),
+	return Tr(
+		Th(Scope("row"), Text(strconv.Itoa(sub.ID))),
+		Td(author),
+		Td(ui.ServerTimestamp(sub.CreatedAt)),
 		third,
-		cell(time),
-		cell(mem),
-		Td(Class("text-center"), Style(statusStyle(sub)),
+		Td(time),
+		Td(mem),
+		Td(Class("p-0"), Style(statusStyle(sub)),
 			A(Href(fmt.Sprintf("/submissions/%d", sub.ID)), Text(submissionStatus(ctx, sub, subs.Problems[sub.ProblemID]))),
 		),
 	)
@@ -343,11 +342,8 @@ func subRow(ctx context.Context, subs *sudoapi.Submissions, sub *kilonova.Submis
 
 func filterForm(ctx context.Context, params SubsViewerParams) Node {
 	q, ow := params.Query, params.Overwrites
-	label := func(key string, input Node) Node {
-		return Label(Class("block mb-2"), Span(Class("form-label"), ui.T(ctx, key), Text(":")), Text(" "), input)
-	}
 	numberInput := func(name string, val *int) Node {
-		return Input(Class("form-input"), Type("number"), Min("0"), Name(name), If(val != nil, Iff(val != nil, func() Node { return Value(strconv.Itoa(*val)) })))
+		return ui.Input(Type("number"), Min("0"), Name(name), If(val != nil, Iff(val != nil, func() Node { return Value(strconv.Itoa(*val)) })))
 	}
 	hidden := func(name string, val *int, on bool) Node {
 		return Iff(on && val != nil, func() Node { return Input(Type("hidden"), Name(name), Value(strconv.Itoa(*val))) })
@@ -362,16 +358,14 @@ func filterForm(ctx context.Context, params SubsViewerParams) Node {
 		hidden("user_id", q.UserID, ow.UserID),
 		hidden("problem_id", q.ProblemID, ow.ProblemID),
 		hidden("contest_id", q.ContestID, ow.ContestID),
-		label("language", Select(Class("form-select"), Name("lang"),
+		ui.Field(ui.T(ctx, "language"), ui.Select(Name("lang"),
 			Option(Value(""), Text("-")),
 			Map(slices.Sorted(maps.Keys(params.Languages)), func(name string) Node {
 				return option(name, name == q.Lang, Text(params.Languages[name]))
 			}),
 		)),
-		Label(Class("block mb-2"),
-			Input(ID("accepted_only"), Type("checkbox"), Class("form-checkbox mr-2"), Value("true"), If(acceptedOnly, Checked())),
-			Span(Class("form-label"), ui.T(ctx, "acceptedSubs")),
-			Script(Raw(`document.getElementById("accepted_only").addEventListener("change", (e) => {
+		ui.Checkbox(ui.T(ctx, "acceptedSubs"), ID("accepted_only"), Value("true"), If(acceptedOnly, Checked())),
+		Script(Raw(`document.getElementById("accepted_only").addEventListener("change", (e) => {
 	if (e.target.checked) {
 		document.getElementById("sub_status").value = "finished";
 		document.getElementById("sub_score").value = "100";
@@ -381,32 +375,32 @@ func filterForm(ctx context.Context, params SubsViewerParams) Node {
 	}
 	document.getElementById("sub-filters").requestSubmit();
 });`)),
-		),
 		Details(Class("block mb-2"),
 			Summary(Class("form-label"), ui.T(ctx, "advancedOptions")),
-			label("status", Select(ID("sub_status"), Class("form-select"), Name("status"),
+			ui.Field(ui.T(ctx, "status"), ui.Select(ID("sub_status"), Name("status"),
 				Option(Value(""), Text("-")),
 				Map([]string{"finished", "working", "waiting", "reevaling"}, func(s string) Node {
 					return option(s, s == q.Status, ui.T(ctx, s))
 				}),
 			)),
-			If(!ow.UserID, label("userID", numberInput("user_id", q.UserID))),
-			If(!ow.UserID && !ow.Username, label("username", Input(Class("form-input"), Type("text"), Name("username"),
+			If(!ow.UserID, ui.Field(ui.T(ctx, "userID"), numberInput("user_id", q.UserID))),
+			If(!ow.UserID && !ow.Username, ui.Field(ui.T(ctx, "username"), ui.Input(Type("text"), Name("username"),
 				Iff(q.Username != nil, func() Node { return Value(*q.Username) })))),
-			If(!ow.ProblemID, label("problemID", numberInput("problem_id", q.ProblemID))),
-			label("problemListID", numberInput("problem_list_id", q.ProblemListID)),
-			If(!ow.ContestID, label("contestID", numberInput("contest_id", q.ContestID))),
-			label("score", Input(ID("sub_score"), Class("form-input"), Type("number"), Min("-1"), Max("100"), Step("0.0001"), Name("score"),
+			If(!ow.ProblemID, ui.Field(ui.T(ctx, "problemID"), numberInput("problem_id", q.ProblemID))),
+			ui.Field(ui.T(ctx, "problemListID"), numberInput("problem_list_id", q.ProblemListID)),
+			If(!ow.ContestID, ui.Field(ui.T(ctx, "contestID"), numberInput("contest_id", q.ContestID))),
+			ui.Field(ui.T(ctx, "score"), ui.Input(ID("sub_score"), Type("number"), Min("-1"), Max("100"), Step("0.0001"), Name("score"),
 				Iff(q.Score != nil, func() Node { return Value(q.Score.String()) }))),
-			label("compileErr", Select(Class("form-select"), Name("compile_error"),
+			ui.Field(ui.T(ctx, "compileErr"), ui.Select(Name("compile_error"),
 				Option(Value(""), Text("-")),
 				option("true", q.CompileError != nil && *q.CompileError, ui.T(ctx, "yes")),
 				option("false", q.CompileError != nil && !*q.CompileError, ui.T(ctx, "no")),
 			)),
 		),
-		ui.SubmitButton(Class("mb-4 mr-2"), ui.T(ctx, "fetch")),
-		Text(" "),
-		Button(Type("button"), Class("btn mb-4 mr-2"), Attr("onclick", "copyQuery()"), ui.T(ctx, "filterLink")),
-		If(params.IsAdmin, Group{Text(" "), A(Class("btn"), Href("/assets/submissions/export"+buildQueryURL(q, nil)), ui.T(ctx, "exportSubs"))}),
+		ui.ButtonRow(Class("mb-4"),
+			ui.SubmitButton(ui.T(ctx, "fetch")),
+			ui.Button(ui.Neutral, Attr("onclick", "copyQuery()"), ui.T(ctx, "filterLink")),
+			If(params.IsAdmin, ui.LinkButton("/assets/submissions/export"+buildQueryURL(q, nil), ui.Neutral, ui.T(ctx, "exportSubs"))),
+		),
 	)
 }

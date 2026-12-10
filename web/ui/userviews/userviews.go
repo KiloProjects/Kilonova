@@ -25,10 +25,10 @@ func Topbar(ctx context.Context, u *kilonova.UserFull, page string) Node {
 	if u.DisplayName != "" {
 		name = Text(u.DisplayName + " (" + u.Name + ")")
 	}
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		Img(Class("rounded-lg float-right"), Width("128"), Height("128"), Src("/profile/"+u.Name+"/avatar?s=128"), Alt(ui.TS(ctx, "profilePic")+" "+u.Name)),
 		H1(
-			If(admin, Group{Span(Class("tag rounded-lg font-semibold badge-blue"), Text("#"+strconv.Itoa(u.ID))), Text(" ")}),
+			If(admin, Group{ui.Badge(ui.Primary, Text("#"+strconv.Itoa(u.ID))), Text(" ")}),
 			name,
 		),
 		P(ui.T(ctx, "created_at"), Text(": "), ui.ServerTimestamp(u.CreatedAt)),
@@ -75,7 +75,7 @@ func Profile(ctx context.Context, params ProfileParams) Node {
 	return Group{
 		Topbar(ctx, u, "overview"),
 		If(admin, manageUser(ctx, u)),
-		If(u.Bio != "" || self, Div(Class("segment-panel reset-list statement-content enhance-tables"),
+		If(u.Bio != "" || self, ui.Panel(Class("reset-list statement-content enhance-tables"),
 			H2(ui.T(ctx, "about_me_bio"),
 				If(self && u.Bio != "", Group{Text(" "), A(Href("/settings#bio"), I(Class("fas fa-edit")), Text(" "), ui.T(ctx, "editBio"))}),
 			),
@@ -83,15 +83,15 @@ func Profile(ctx context.Context, params ProfileParams) Node {
 			Raw(params.BioHTML),
 		)),
 		Script(Rawf(profileJS, u.ID, u.ID)),
-		If(params.SolvedCount > 0, Div(Class("segment-panel"),
+		If(params.SolvedCount > 0, ui.Panel(
 			H2(countHeading(ctx, admin || self, params.SolvedCount, "oneSolvedProblem", "manySolvedProblems", "solvedProblems")),
 			El("kn-pb-solvedby", Attr("enc", ui.EncodeJSON(params.SolvedProblems)), Attr("count", strconv.Itoa(params.SolvedCount)), Attr("userid", strconv.Itoa(u.ID))),
 		)),
-		If(params.AttemptedCount > 0, Div(Class("segment-panel"),
+		If(params.AttemptedCount > 0, ui.Panel(
 			H2(countHeading(ctx, admin || self, params.AttemptedCount, "oneAttemptedProblem", "manyAttemptedProblems", "attemptedProblems")),
 			El("kn-pb-attemptedby", Attr("enc", ui.EncodeJSON(params.AttemptedProblems)), Attr("count", strconv.Itoa(params.AttemptedCount)), Attr("userid", strconv.Itoa(u.ID))),
 		)),
-		If(len(params.ChangeHistory) > 1, Div(Class("segment-panel reset-list"),
+		If(len(params.ChangeHistory) > 1, ui.Panel(Class("reset-list"),
 			H2(ui.T(ctx, "usernameChangeHistory")),
 			Ul(Map(params.ChangeHistory, func(c *kilonova.UsernameChange) Node {
 				return Li(Code(Text(c.Name)), Text(" ("), ui.ServerTimestamp(c.ChangedAt), Text(")"))
@@ -113,30 +113,21 @@ func countHeading(ctx context.Context, exact bool, cnt int, oneKey, manyKey, pla
 
 func manageUser(ctx context.Context, u *kilonova.UserFull) Node {
 	check := func(id string, checked bool) Node {
-		return Div(Class("block my-2"),
-			Label(Class("inline-flex items-center text-lg"),
-				Input(Class("form-checkbox"), Name(id), ID(id), Type("checkbox"), If(checked, Checked())),
-				Text(" "),
-				Span(Class("ml-2"), ui.T(ctx, id)),
-			),
-		)
+		return ui.Checkbox(ui.T(ctx, id), Name(id), ID(id), If(checked, Checked()))
 	}
 	return Group{
-		Form(ID("managerUserForm"), Class("segment-panel"), AutoComplete("off"),
+		ui.FormPanel(ID("managerUserForm"), AutoComplete("off"),
 			H2(ui.T(ctx, "manageUser")),
-			P(A(Class("btn btn-blue"), Href("/profile/"+u.Name+"/sessions"), ui.T(ctx, "manage_sessions_btn"))),
+			P(ui.LinkButton("/profile/"+u.Name+"/sessions", ui.T(ctx, "manage_sessions_btn"))),
 			check("can_login", !u.LockedLogin),
 			check("must_change_uname", u.NameChangeForced),
-			Label(Class("block my-2"),
-				Span(Class("form-label"), ui.T(ctx, "change_name"), Text(":")), Text(" "),
-				Input(Type("text"), ID("manage_change_name"), Style("filter: none"), Class("form-input"), Value(u.Name), AutoComplete("off")),
+			ui.Field(ui.T(ctx, "change_name"), ui.Input(Type("text"), ID("manage_change_name"), Style("filter: none"), Value(u.Name), AutoComplete("off"))),
+			ui.ButtonRow(
+				ui.SubmitButton(ui.T(ctx, "button.update")),
+				If(!u.Admin, ui.Button(ui.Danger, Attr("onclick", "deleteAccount()"), ui.T(ctx, "deleteAccount"))),
+				ui.Button(ui.Danger, Attr("onclick", "pruneBio()"), ui.T(ctx, "purgeBio")),
+				ui.Button(ui.Danger, Attr("onclick", "deauthAll()"), ui.T(ctx, "deauthAll")),
 			),
-			ui.SubmitButton(Class("mr-2"), ui.T(ctx, "button.update")),
-			Text(" "),
-			If(!u.Admin, Group{ui.DangerButton(Class("mr-2"), Attr("onclick", "deleteAccount()"), ui.T(ctx, "deleteAccount")), Text(" ")}),
-			ui.DangerButton(Class("mr-2"), Attr("onclick", "pruneBio()"), ui.T(ctx, "purgeBio")),
-			Text(" "),
-			ui.DangerButton(Class("mr-2"), Attr("onclick", "deauthAll()"), ui.T(ctx, "deauthAll")),
 		),
 		Script(Rawf(manageUserJS, u.ID, u.ID)),
 	}
@@ -208,65 +199,59 @@ type SettingsParams struct {
 
 func Settings(ctx context.Context, params SettingsParams) Node {
 	u := params.User
-	label := func(key string, input Node) Node {
-		return Label(Class("block mb-2"), Span(Class("form-label"), ui.T(ctx, key), Text(": ")), Text(" "), input)
-	}
 	return Group{
 		Topbar(ctx, u, "settings"),
-		Div(Class("segment-panel"),
+		ui.Panel(
 			H1(Text(" "), ui.T(ctx, "settingsHeader"), Text(" ")),
 			P(
 				A(Href("/settings/integrations"), ui.T(ctx, "authorized_apps")),
 				If(user.UserBriefContext(ctx).IsAdmin(), Group{Text(" | "), A(Href("/settings/oauth"), ui.T(ctx, "oauth_clients"))}),
 			),
-			Div(Class("segment-panel"),
+			ui.Panel(
 				H2(Text(" "), ui.T(ctx, "updateBio"), Text(" ")),
 				Form(ID("bio_form"),
-					Textarea(ID("newBio"), Class("form-textarea w-full mb-1"), AutoCapitalize("sentences"), AutoComplete("off"), Placeholder("Bio..."), Text(html.UnescapeString(u.Bio))),
-					P(ID("bio_len_notice"), Class("text-sm text-muted mb-2"), Span(ID("bio_len"), Text(strconv.Itoa(len(u.Bio)))), Text(" / 10000")),
-					Button(Class("btn btn-blue"), Attr("onclick", "updateBio()"), ui.T(ctx, "button.update")),
+					ui.Textarea(ID("newBio"), Class("w-full mb-1"), AutoCapitalize("sentences"), AutoComplete("off"), Placeholder("Bio..."), Text(html.UnescapeString(u.Bio))),
+					ui.Help(ID("bio_len_notice"), Class("mb-2"), Span(ID("bio_len"), Text(strconv.Itoa(len(u.Bio)))), Text(" / 10000")),
+					ui.SubmitButton(Attr("onclick", "updateBio()"), ui.T(ctx, "button.update")),
 				),
 				Script(Raw(bioLenJS)),
 			),
-			Div(Class("segment-panel"),
+			ui.Panel(
 				H2(Text(" "), ui.T(ctx, "updateLang"), Text(" ")),
 				Form(ID("lang_form"), AutoComplete("off"),
-					Select(ID("langSelect"), Class("form-select block my-2"),
+					ui.Select(ID("langSelect"), Class("block my-2"),
 						Option(Value("ro"), If(u.PreferredLanguage == "ro", Selected()), Text("🇷🇴 Română")),
 						Option(Value("en"), If(u.PreferredLanguage == "en", Selected()), Text("🇬🇧 English")),
 					),
 					ui.SubmitButton(ui.T(ctx, "button.update")),
 				),
 			),
-			Form(Class("segment-panel"), ID("name_change_form"), AutoComplete("off"),
+			ui.FormPanel(ID("name_change_form"), AutoComplete("off"),
 				H2(ui.T(ctx, "changeName")),
-				Label(Class("block my-2"),
-					Span(Class("form-label"), ui.T(ctx, "newUsername"), Text(":")), Text(" "),
-					Input(Type("text"), ID("name_change_name"), Class("form-input"), Required()),
-				),
-				label("pwdConfirmation", Input(Class("form-input"), Type("password"), ID("name_change_pwd"))),
-				Button(Class("btn btn-blue"), ui.T(ctx, "button.update")),
+				ui.Field(ui.T(ctx, "newUsername"), ui.Input(Type("text"), ID("name_change_name"), Required())),
+				ui.Field(ui.T(ctx, "pwdConfirmation"), ui.Input(Type("password"), ID("name_change_pwd"))),
+				ui.SubmitButton(ui.T(ctx, "button.update")),
 			),
-			Form(Class("segment-panel"), ID("avatar_change_form"), AutoComplete("off"),
+			ui.FormPanel(ID("avatar_change_form"), AutoComplete("off"),
 				H2(ui.T(ctx, "changeAvatar")),
-				Select(ID("avatarSelect"), Class("form-select block my-2"),
+				ui.Select(ID("avatarSelect"), Class("block my-2"),
 					Option(Value("gravatar"), If(u.AvatarType == "gravatar", Selected()), Text("Gravatar")),
 					Option(Value("discord"), If(u.AvatarType == "discord", Selected()), Text("Discord")),
 				),
 				Raw(params.AvatarHelpHTML),
-				Button(Class("btn btn-blue"), ui.T(ctx, "button.update")),
-			),
-			Form(Class("segment-panel"), ID("pwd_change_form"),
-				H2(Text(" "), ui.T(ctx, "updatePwd"), Text(" ")),
-				label("password", Input(Class("form-input"), Type("password"), ID("pwd_change_org"))),
-				label("newPwd", Input(Class("form-input"), Type("password"), ID("pwd_change_pwd"), AutoComplete("off"))),
-				label("newPwdConfirm", Input(Class("form-input"), Type("password"), ID("pwd_change_pwd1"), AutoComplete("off"))),
 				ui.SubmitButton(ui.T(ctx, "button.update")),
 			),
-			Form(Class("segment-panel"), ID("email_change_form"),
+			ui.FormPanel(ID("pwd_change_form"),
+				H2(Text(" "), ui.T(ctx, "updatePwd"), Text(" ")),
+				ui.Field(ui.T(ctx, "password"), ui.Input(Type("password"), ID("pwd_change_org"))),
+				ui.Field(ui.T(ctx, "newPwd"), ui.Input(Type("password"), ID("pwd_change_pwd"), AutoComplete("off"))),
+				ui.Field(ui.T(ctx, "newPwdConfirm"), ui.Input(Type("password"), ID("pwd_change_pwd1"), AutoComplete("off"))),
+				ui.SubmitButton(ui.T(ctx, "button.update")),
+			),
+			ui.FormPanel(ID("email_change_form"),
 				H2(Text(" "), ui.T(ctx, "updateEmail"), Text(" ")),
-				label("newEmail", Input(Class("form-input"), Type("email"), ID("em_change_email"), AutoComplete("off"))),
-				label("pwdConfirmation", Input(Class("form-input"), Type("password"), ID("em_change_pwd"))),
+				ui.Field(ui.T(ctx, "newEmail"), ui.Input(Type("email"), ID("em_change_email"), AutoComplete("off"))),
+				ui.Field(ui.T(ctx, "pwdConfirmation"), ui.Input(Type("password"), ID("em_change_pwd"))),
 				ui.SubmitButton(ui.T(ctx, "button.update")),
 			),
 			Script(Raw(settingsJS)),
@@ -360,7 +345,7 @@ document.getElementById("email_change_form").addEventListener("submit", updateEm
 
 // DiscordLink shows which Discord account, if any, u is linked to. discordUser is nil when unlinked.
 func DiscordLink(ctx context.Context, u *kilonova.UserFull, discordUser *discordgo.User) Node {
-	return Div(Class("segment-panel"),
+	return ui.Panel(
 		If(discordUser == nil, P(ui.T(ctx, "noDiscordLink"))),
 		Iff(discordUser != nil, func() Node {
 			return P(
@@ -375,6 +360,6 @@ func DiscordLink(ctx context.Context, u *kilonova.UserFull, discordUser *discord
 				Text("."),
 			)
 		}),
-		A(Class("btn btn-blue my-2"), Href("/profile/"+u.Name), ui.T(ctx, "backToProfile")),
+		ui.LinkButton("/profile/"+u.Name, Class("my-2"), ui.T(ctx, "backToProfile")),
 	)
 }

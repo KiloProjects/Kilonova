@@ -73,8 +73,8 @@ func Statement(ctx context.Context, p StatementParams) Node {
 	back := url.QueryEscape(p.ReqPath)
 	return Group{
 		problems.Topbar(ctx, p.Topbar),
-		Div(Class("page-holder"),
-			Div(Class("page-content reset-list enhance-tables statement-content"),
+		ui.Page(
+			ui.PageContent(Class("flex flex-col"), ui.Panel(Class("grow reset-list enhance-tables statement-content"),
 				If(len(p.Variants) > 1, variantSelect(ctx, p)),
 				Div(Class("w-full mb-6 mt-2 text-center"),
 					Span(Class("block"), ui.T(ctx, "timeLimit"), Textf(": %vs", pb.TimeLimit)),
@@ -88,11 +88,11 @@ func Statement(ctx context.Context, p StatementParams) Node {
 					Raw(p.StatementHTML),
 				),
 				Div(Style("clear: both")),
-			),
-			Aside(Class("page-sidebar"),
+			)),
+			ui.Sidebar(
 				sidebar(ctx, p),
 				Iff(p.OlderSubmissions != nil, func() Node {
-					return Section(Class("segment-panel"), modals.OlderSubmissions(ctx, p.OlderSubmissions))
+					return ui.PanelAs(Section, modals.OlderSubmissions(ctx, p.OlderSubmissions))
 				}),
 				If(len(p.Attachments) > 0, attachments(ctx, pb, p.Attachments)),
 				If(p.Topbar.Contest == nil && p.ShowExternalResources, externalResources(ctx, p)),
@@ -101,7 +101,7 @@ func Statement(ctx context.Context, p StatementParams) Node {
 		Script(Raw(statementAttachmentsJS)),
 		Script(Raw(fmt.Sprintf(statementScoreJS, pb.ScorePrecision, ui.JS(string(pb.ScoringStrategy)), pb.ID))),
 		Iff(p.SubmitForm != nil, func() Node { return SubmitForm(ctx, *p.SubmitForm) }),
-		If(p.SubmitForm == nil, Div(Class("segment-panel mt-3 mb-5"),
+		If(p.SubmitForm == nil, ui.Panel(Class("mt-3 mb-5"),
 			H1(
 				A(Href("/login?back="+back), ui.T(ctx, "auth.login")), Text(" "),
 				ui.T(ctx, "submitLogin1"), Text(" "),
@@ -113,9 +113,8 @@ func Statement(ctx context.Context, p StatementParams) Node {
 }
 
 func variantSelect(ctx context.Context, p StatementParams) Node {
-	return Label(Class("block my-2"),
-		Span(Class("form-label"), ui.T(ctx, "statementFormat"), Text(":")),
-		Select(ID("variant-select"), Class("form-select"), AutoComplete("off"),
+	return ui.Field(ui.T(ctx, "statementFormat"),
+		ui.Select(ID("variant-select"), AutoComplete("off"),
 			Map(p.Variants, func(v *kilonova.StatementVariant) Node {
 				return Option(Value(v.Language+"-"+v.Format+"-"+v.Type),
 					If(p.SelectedVariant != nil && p.SelectedVariant.Equals(v), Selected()),
@@ -145,8 +144,7 @@ func sidebar(ctx context.Context, p StatementParams) Node {
 }
 
 func parentList(l ParentList, currentID int) Node {
-	return Details(Class("segment-panel"), Attr("open"), Role("region"),
-		Summary(H2(Class("font-normal inline-block"), A(Href(fmt.Sprintf("/problem_lists/%d", l.List.ID)), Text(l.List.Title)))),
+	return ui.CollapsiblePanel(A(Href(fmt.Sprintf("/problem_lists/%d", l.List.ID)), Text(l.List.Title)), Attr("open"), Role("region"),
 		Div(Class("reset-list text-lg"),
 			If(len(l.Problems) > 0, Ul(Map(l.Problems, func(pb *kilonova.ScoredProblem) Node {
 				id := strconv.Itoa(pb.ID)
@@ -167,13 +165,12 @@ func parentList(l ParentList, currentID int) Node {
 }
 
 func attachments(ctx context.Context, pb *kilonova.Problem, atts []*kilonova.Attachment) Node {
-	return Details(Class("segment-panel"), Attr("open"), Role("region"),
-		Summary(H2(Class("inline-block"), ui.T(ctx, "attachments"))),
+	return ui.CollapsiblePanel(ui.T(ctx, "attachments"), Attr("open"), Role("region"),
 		Div(Class("px-2"), Div(Class("list-group"),
 			Map(atts, func(att *kilonova.Attachment) Node {
 				return A(Style("word-wrap: anywhere;"), Href(fmt.Sprintf("/assets/problem/%d/attachment/%s", pb.ID, url.PathEscape(att.Name))), Class("list-group-item flex justify-between"),
 					Span(ID(fmt.Sprintf("att-name-%d", att.ID)), Text(att.Name)),
-					Span(Class("badge-lite text-sm"), ID(fmt.Sprintf("att-size-%d", att.ID)), Text(strconv.Itoa(att.Size))),
+					ui.Badge(ID(fmt.Sprintf("att-size-%d", att.ID)), Text(strconv.Itoa(att.Size))),
 				)
 			}),
 		)),
@@ -191,8 +188,7 @@ func externalResources(ctx context.Context, p StatementParams) Node {
 		})
 	}
 	prefix := fmt.Sprintf("%s/problems/%d/externalResources", p.Topbar.URLPrefix, p.Topbar.Problem.ID)
-	return Details(Class("segment-panel"), If(len(p.ExternalResources) > 0, Attr("open")), Role("region"),
-		Summary(H2(Class("inline-block"), ui.T(ctx, "external_resources"))),
+	return ui.CollapsiblePanel(ui.T(ctx, "external_resources"), If(len(p.ExternalResources) > 0, Attr("open")), Role("region"),
 		Div(Class("px-2"), Div(Class("list-group mb-2"), list)),
 		If(p.Topbar.IsProblemEditor, Div(Class("grid grid-cols-1 lg:grid-cols-2 justify-between"),
 			A(Href(prefix), ui.T(ctx, "view_details")),
