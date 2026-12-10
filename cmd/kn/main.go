@@ -111,6 +111,7 @@ func main() {
 			contestUtils,
 			contestUtilsRemote,
 			graderServe,
+			impersonateToken,
 		},
 	}
 
