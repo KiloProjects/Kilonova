@@ -8,10 +8,7 @@ permissions:
   pages: write
   id-token: write
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/configure-pages@v6
@@ -24,5 +21,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: docs_site # site_dir in mkdocs.yml
+  # A job of its own, so a failed deploy is re-run without uploading a second artifact.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/deploy-pages@v5
         id: deployment
