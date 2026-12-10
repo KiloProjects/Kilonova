@@ -44,7 +44,7 @@ func SignupPage(ctx context.Context, params SignupParams) Node {
 			)),
 			Iff(params.CaptchaID != "", func() Node { return ui.Captcha(ctx, params.CaptchaID) }),
 			ui.SubmitButton(Class("block mb-3"), ui.T(ctx, "auth.signup")),
-			P(Class("text-gray-500 dark:text-gray-300"), Text(" "), ui.TRaw(ctx, "loginReminder")),
+			P(Class("text-muted"), Text(" "), ui.TRaw(ctx, "loginReminder")),
 		),
 		Script(Raw(signupJS)),
 	)

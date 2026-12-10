@@ -72,7 +72,7 @@ func Index(ctx context.Context, p Params) Node {
 	return Group{
 		ui.Panel(
 			H1(Text("Kilonova "+p.Version)),
-			If(p.ShowAnnouncement, P(Class("text-gray-600 dark:text-gray-300 mb-1"),
+			If(p.ShowAnnouncement, P(Class("text-muted mb-1"),
 				If(p.AnnouncementHTML == "", ui.TRaw(ctx, "announcement")),
 				Raw(p.AnnouncementHTML),
 			)),

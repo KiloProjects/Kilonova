@@ -22,7 +22,7 @@ func TestIndex(t *testing.T) {
 		got := uitest.Render(t, Index(ctx, Params{ShowAnnouncement: true, AnnouncementHTML: "<em>hi</em>"}))
 		uitest.Contains(t, got, "<em>hi</em>")
 		got = uitest.Render(t, Index(ctx, Params{}))
-		uitest.NotContains(t, got, "text-gray-600 dark:text-gray-300 mb-1")
+		uitest.NotContains(t, got, "text-muted mb-1")
 	})
 	t.Run("login form only for visitors when enabled", func(t *testing.T) {
 		uitest.Contains(t, uitest.Render(t, Index(ctx, Params{MainPageLogin: true})), `id="login_form"`, `action="/login"`, `<h1 class="mb-4">`)

@@ -30,8 +30,8 @@ func LoginForm(ctx context.Context, oidcID, back, errorMessage string, persisten
 		ui.Field(ui.T(ctx, "password"), ui.Input(Class("w-full"), Type("password"), ID("login_upwd"), Name("password"))),
 		ui.Checkbox(ui.T(ctx, "auth.keep_signed_in"), Name("persistent"), Value("true"), If(persistent, Checked())),
 		ui.SubmitButton(Class("block mb-3"), ui.T(ctx, "auth.login")),
-		If(flags.SignupEnabled.Get(ctx), P(Class("text-gray-600 dark:text-gray-300"), ui.TRaw(ctx, "signupReminder"))),
-		P(Class("text-gray-600 dark:text-gray-300"), ui.TRaw(ctx, "forgot_pwd_announcement")),
+		If(flags.SignupEnabled.Get(ctx), P(Class("text-muted"), ui.TRaw(ctx, "signupReminder"))),
+		P(Class("text-muted"), ui.TRaw(ctx, "forgot_pwd_announcement")),
 	)
 }
 
