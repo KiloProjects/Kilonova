@@ -101,7 +101,7 @@ func Checklist(ctx context.Context, p ProgressParams) Node {
 			}),
 			ui.Table(Class("w-auto"),
 				THead(Tr(Th(ColSpan("9999"),
-					A(Class("text-2xl white-anchor font-bold"), Href(listHref), Text(l.Title+" "),
+					A(Class("text-2xl black-anchor font-bold"), Href(listHref), Text(l.Title+" "),
 						If(cu != nil, Textf("(%d/%d)", l.SolvedCount, l.NumProblems))),
 				))),
 				TBody(checklistRows(ctx, l, cu != nil)),
@@ -150,14 +150,14 @@ func checklistRows(ctx context.Context, l *sudoapi.FullProblemList, withUser boo
 	switch {
 	case !l.Root && l.DepthLevel != 1:
 		title = Td(RowSpan(strconv.Itoa(span)),
-			A(Class("white-anchor font-bold"), Href(href), Text(l.Title+":")),
+			A(Class("black-anchor font-bold"), Href(href), Text(l.Title+":")),
 			If(withUser, Group{Br(), Textf("(%d/%d)", solved, l.NumProblems)}))
 	case !l.Root:
 		title = Td(RowSpan(strconv.Itoa(span)),
-			A(Class("white-anchor font-bold"), Href(href), Text(l.Title)), Text(" "),
+			A(Class("black-anchor font-bold"), Href(href), Text(l.Title)), Text(" "),
 			If(withUser, Textf("(%d/%d)", solved, l.NumProblems)))
 	case len(l.Problems) > 0:
-		title = Td(A(Class("white-anchor font-bold"), Href(href), Text(l.Title)))
+		title = Td(A(Class("black-anchor font-bold"), Href(href), Text(l.Title)))
 	}
 	return Group{
 		Tr(title,

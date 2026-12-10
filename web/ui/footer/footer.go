@@ -49,7 +49,7 @@ func View(ctx context.Context, prepareDuration time.Duration, renderStart time.T
 							Li(Span(Class("black-span"), icon("fas fa-code-branch"), Text(" Kilonova "+kilonova.Version))),
 							Li(Span(Class("black-span"), icon("fas fa-clock"), Text(" "), ui.T(ctx, "serverTime"), Text(": "),
 								Span(ID("footer_server_time"), Text(time.Now().Format("15:04:05"))))),
-							If(kilonova.DebugMode(), Li(Span(Class("black-span"), icon("text-red-600 fas fa-exclamation-triangle"), Text(" Debug Mode active")))),
+							If(kilonova.DebugMode(), Li(Span(Class("black-span"), icon("text-danger fas fa-exclamation-triangle"), Text(" Debug Mode active")))),
 							If(flags.DiscordInviteID.Get(ctx) != "", Li(link("/links/discord", icon("fab fa-discord"), Text(" Discord Server"), Target("_blank")))),
 							Li(externalLink("https://github.com/KiloProjects/Kilonova", icon("fab fa-github"), Text(" GitHub"))),
 							Li(link("/termsOfService", icon("fas fa-gavel"), Text(" "), ui.T(ctx, "termsOfService"), Rel("noopener noreferrer"))),

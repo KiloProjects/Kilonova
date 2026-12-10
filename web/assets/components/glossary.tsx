@@ -79,7 +79,7 @@ export function GlossaryLink({ name, content, children }: { name: string; conten
 				e.preventDefault();
 				buildGlossaryModal(name);
 			}}
-			class="white-anchor inline-block underline decoration-dashed"
+			class="black-anchor inline-block underline decoration-dashed"
 		>
 			{content}
 			{children}

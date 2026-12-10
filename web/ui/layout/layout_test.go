@@ -50,9 +50,9 @@ func TestView(t *testing.T) {
 
 	t.Run("unverified email banner only for unverified users", func(t *testing.T) {
 		u := &kilonova.UserFull{UserBrief: kilonova.UserBrief{ID: 2, Name: "bob"}}
-		require.Contains(t, uitest.Render(t, View(as(u), Props{Assets: fakeAssets{}})), "bg-green-200", "banner missing for unverified user")
+		require.Contains(t, uitest.Render(t, View(as(u), Props{Assets: fakeAssets{}})), "bg-success", "banner missing for unverified user")
 		u.VerifiedEmail = true
-		require.NotContains(t, uitest.Render(t, View(as(u), Props{Assets: fakeAssets{}})), "bg-green-200", "banner shown for verified user")
+		require.NotContains(t, uitest.Render(t, View(as(u), Props{Assets: fakeAssets{}})), "bg-success", "banner shown for verified user")
 	})
 
 	t.Run("username can't break out of the platform_info script", func(t *testing.T) {

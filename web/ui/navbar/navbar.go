@@ -13,7 +13,7 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
-const mobileButtonClass = "text-gray-500 dark:text-gray-300 hover:text-black focus:text-black dark:hover:text-white dark:focus:text-white focus:outline-hidden h-6 w-6 mx-2"
+const mobileButtonClass = "text-fg-muted hover:text-fg focus:text-fg focus:outline-hidden h-6 w-6 mx-2"
 
 // View renders the navbar. viewAllSubs reports whether the user may see the global
 // submission list; reqPath is where login/signup/logout send the user back to.

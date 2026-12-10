@@ -58,7 +58,7 @@ func View(ctx context.Context, p Props) Node {
 		Body: Group{
 			p.Navbar,
 			Iff(user.UserFullContext(ctx) != nil && !user.UserFullContext(ctx).VerifiedEmail, func() Node {
-				return Div(Class("w-full py-1 px-2 bg-green-200 dark:bg-green-700 text-black dark:text-white text-center"),
+				return Div(Class("w-full py-1 px-2 bg-success text-on-solid text-center"),
 					ui.TRaw(ctx, "unverifiedEmail"))
 			}),
 			Main(Class("c-container"), p.Content),

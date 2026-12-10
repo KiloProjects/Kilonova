@@ -4,30 +4,138 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* tokens:start */
+/* Every colour of the site is one of these tokens. Components and views name a
+   token, never a palette colour, and the mode is carried by the token: `.dark`
+   on <html>, or on any element, switches the values. /admin/ui shows them all. */
 :root {
-	--border: var(--color-gray-700);
-	--gray-50: oklch(0.985 0 0);
-	--gray-100: oklch(0.967 0.001 286.375);
-	--gray-200: oklch(0.92 0.004 286.32);
-	--gray-300: oklch(0.871 0.006 286.286);
-	--gray-400: oklch(0.705 0.015 286.067);
-	--gray-500: oklch(0.552 0.016 285.938);
-	--gray-600: oklch(0.442 0.017 285.786);
-	--gray-700: oklch(0.37 0.013 285.805);
-	--gray-800: oklch(0.274 0.006 286.033);
-	--gray-900: oklch(0.21 0.006 285.885);
-	--gray-950: oklch(0.141 0.005 285.823);
+	/* A theme can be these two numbers, set on <html>: the tint of the grays and
+	   the hue of the primary and link colours. */
+	--hue-neutral: 286;
+	--hue-brand: 263;
+
+	--gray-50: oklch(0.985 0 var(--hue-neutral));
+	--gray-100: oklch(0.967 0.001 var(--hue-neutral));
+	--gray-200: oklch(0.92 0.004 var(--hue-neutral));
+	--gray-300: oklch(0.871 0.006 var(--hue-neutral));
+	--gray-400: oklch(0.705 0.015 var(--hue-neutral));
+	--gray-500: oklch(0.552 0.016 var(--hue-neutral));
+	--gray-600: oklch(0.442 0.017 var(--hue-neutral));
+	--gray-700: oklch(0.37 0.013 var(--hue-neutral));
+	--gray-800: oklch(0.274 0.006 var(--hue-neutral));
+	--gray-900: oklch(0.21 0.006 var(--hue-neutral));
+	--gray-950: oklch(0.141 0.005 var(--hue-neutral));
+}
+
+:root,
+.light {
+	color-scheme: light;
+
+	/* The lightness of every solid fill. Sharing it is what makes white text
+	   equally readable on all of them: 4.5:1 needs 0.55 or less. */
+	--solid-l: 0.54;
+
+	--page: white;
+	--surface: var(--gray-50);
+	--surface-2: var(--gray-100);
+	--raised: white;
+	--hover: var(--gray-200);
+	--field: white;
+	--code: #f0f0f0;
+	--line: var(--gray-300);
+	--line-strong: var(--gray-700);
+	--fg: black;
+	--fg-soft: var(--gray-600);
+	/* A step darker than gray-500, which is 4.4:1 on surface-2. */
+	--fg-muted: oklch(0.53 0.016 var(--hue-neutral));
+	--link: oklch(0.54 0.25 var(--hue-brand));
+	--on-solid: white;
+	--scrim: rgb(0 0 0 / 0.6);
+	--on-score: black;
+
+	--neutral: var(--gray-200);
+	--on-neutral: var(--gray-800);
 }
 
 .dark {
-	--border: var(--color-gray-200);
-    color-scheme: dark;
+	color-scheme: dark;
+
+	--solid-l: 0.54;
+
+	--page: var(--gray-950);
+	--surface: var(--gray-900);
+	--surface-2: var(--gray-800);
+	--raised: var(--gray-800);
+	--hover: var(--gray-700);
+	--field: var(--gray-600);
+	--code: #333;
+	--line: var(--gray-700);
+	--line-strong: var(--gray-200);
+	--fg: white;
+	--fg-soft: var(--gray-300);
+	--fg-muted: var(--gray-300);
+	--link: oklch(0.68 0.165 var(--hue-brand));
+
+	--neutral: var(--gray-700);
+	--on-neutral: white;
 }
 
-[x-cloak] { display: none !important; }
+/* A fill is the shared lightness, a hue, and as much chroma as that hue holds
+   inside sRGB at that lightness (red about 0.22, green and amber 0.145,
+   teal and cyan 0.095): lower the chroma with --solid-l, or a browser clips it.
+   They are set wherever a mode class is, not only on the root, so that each
+   reads the --solid-l of its own mode. */
+:root,
+.light,
+.dark {
+	/* Blue is darker than its lightness says, so the brand colour sits above
+	   --solid-l: white text on it drops under 4.5:1 at 0.58. A brand hue that
+	   is not a blue, red or purple needs this line lowered too. */
+	--primary: oklch(0.57 0.23 var(--hue-brand));
+	--danger: oklch(var(--solid-l) 0.21 27);
+	--success: oklch(var(--solid-l) 0.145 150);
+	--accent: oklch(var(--solid-l) 0.09 186);
+	--tag-author: oklch(var(--solid-l) 0.14 50);
+	--tag-contest: oklch(var(--solid-l) 0.145 150);
+	--tag-method: oklch(var(--solid-l) 0.24 323);
+	--tag-other: oklch(var(--solid-l) 0.095 220);
+	/* Yellow turns brown at the shared lightness. It is a tint and a border only,
+	   never under white text, so it keeps its own. */
+	--warning: oklch(0.8 0.15 85);
+}
+
+/* A mode class sets the text colour too, so that it works on an inner element. */
+.light,
+.dark {
+	color: var(--fg);
+}
 
 @theme inline {
-	--color-border: var(--border);
+	--color-page: var(--page);
+	--color-surface: var(--surface);
+	--color-surface-2: var(--surface-2);
+	--color-raised: var(--raised);
+	--color-hover: var(--hover);
+	--color-field: var(--field);
+	--color-code: var(--code);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-fg: var(--fg);
+	--color-fg-soft: var(--fg-soft);
+	--color-fg-muted: var(--fg-muted);
+	--color-link: var(--link);
+	--color-primary: var(--primary);
+	--color-danger: var(--danger);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-accent: var(--accent);
+	--color-on-solid: var(--on-solid);
+	--color-tag-author: var(--tag-author);
+	--color-tag-contest: var(--tag-contest);
+	--color-tag-method: var(--tag-method);
+	--color-tag-other: var(--tag-other);
+	--color-scrim: var(--scrim);
+	--color-on-score: var(--on-score);
 
 	--color-gray-50: var(--gray-50);
 	--color-gray-100: var(--gray-100);
@@ -41,23 +149,20 @@
 	--color-gray-900: var(--gray-900);
 	--color-gray-950: var(--gray-950);
 }
+/* tokens:end */
 
-@utility bg-hljs {
-	background: #f0f0f0;
-	@apply dark:bg-[#333];
-}
+[x-cloak] { display: none !important; }
 
-.cm-s-monokai.CodeMirror {
-	@apply dark:bg-[#333];
-}
+/* monokai is the editor's dark theme: session.ts swaps it with the mode. */
+.cm-s-monokai.CodeMirror,
 .cm-s-monokai .CodeMirror-gutters {
-	@apply dark:bg-[#333];
+	@apply bg-code;
 }
 
 .btn-loading::before {
 	font-family: "Font Awesome 5 Free";
 	font-weight: 900;
-	@apply text-gray-600 dark:text-gray-200 mr-2 animate-spin;
+	@apply mr-2 animate-spin;
 	content: "\f110";
 }
 
@@ -65,19 +170,10 @@
 	word-break: break-all;
 }
 
-.light .chroma,
-.light .bg {
-	background: #f0f0f0;
+/* Two classes, to beat the backgrounds chroma.css sets under each mode class. */
+:is(.light, .dark) :is(.chroma, .bg) {
+	@apply bg-code;
 }
-
-.dark .chroma,
-.dark .bg {
-	@apply bg-[#333];
-}
-
-/* .notyf__message a {
-	@apply text-gray-300 hover:text-gray-400 active:text-blue-500 focus:text-blue-500;
-} */
 
 @layer base {
 	[v-cloak] {
@@ -118,11 +214,17 @@
 	}
 
 	a:not(.nostyle) {
-		@apply text-blue-500 hover:text-blue-600 active:text-blue-600 focus:text-blue-600;
+		@apply text-link;
+
+		&:hover,
+		&:active,
+		&:focus {
+			color: color-mix(in oklab, var(--link), black 12%);
+		}
 	}
 
 	.default-background {
-		@apply bg-white dark:bg-gray-900;
+		@apply bg-page;
 	}
 
 	.CodeMirror {
@@ -228,15 +330,8 @@
 	}
 }
 
-@utility border-gr {
-	@apply border-gray-300 dark:border-gray-700;
-}
-
 @utility list-group {
-	@apply border-gray-300 w-full;
-	@apply dark:border-gray-700;
-
-	@apply rounded-lg;
+	@apply border-line w-full rounded-lg;
 
 	& > *:first-child {
 		@apply rounded-t-lg;
@@ -247,49 +342,39 @@
 }
 
 @utility list-group-head {
-	@apply block border-b border-t border-x border-gray-300 dark:border-gray-700 w-full px-4 text-lg leading-normal py-2;
-	@apply bg-white dark:bg-gray-800;
+	@apply block border-b border-t border-x border-line w-full px-4 text-lg leading-normal py-2 bg-raised;
 }
 @utility list-group-selected {
-	@apply bg-gray-100! dark:bg-gray-600! text-black! dark:text-white!;
+	@apply bg-hover! text-fg!;
 }
 @utility list-group-item {
 	@apply black-anchor list-group-head hover:list-group-selected;
 }
 
 @utility dropdown-divider {
-	@apply h-0 my-1 border-t border-gray-200;
-	@apply dark:border-black;
+	@apply h-0 my-1 border-t border-line;
 }
 @utility dropdown-list {
 	@apply absolute right-0 w-full md:w-64;
-	@apply py-1 mt-1 text-xl bg-white rounded-lg shadow-lg;
-	@apply dark:bg-gray-800 z-50;
+	@apply py-1 mt-1 text-xl bg-raised rounded-lg shadow-lg z-50;
 }
 @utility dropdown-list-item {
-	@apply block px-4 py-1 text-gray-800 focus:text-gray-800 hover:text-gray-800 hoverable;
-	@apply dark:text-gray-200 dark:focus:text-gray-100 dark:hover:text-gray-100;
+	@apply block px-4 py-1 text-fg hoverable;
 
 	@apply first:rounded-t-lg first:-mt-1;
 	@apply last:rounded-b-lg last:-mb-1;
 }
 
 @utility black-span {
-	@apply text-gray-500 outline-hidden;
-	@apply dark:text-gray-400;
+	@apply text-fg-muted outline-hidden;
 }
 
 @utility black-anchor {
-	@apply text-gray-600 hover:text-black focus:text-black active:text-black outline-hidden;
-	@apply dark:text-gray-300 dark:hover:text-white dark:focus:text-white dark:active:text-white;
-}
-
-@utility white-anchor {
-	@apply black-anchor text-gray-700 dark:text-gray-200;
+	@apply text-fg-soft hover:text-fg focus:text-fg active:text-fg outline-hidden;
 }
 
 @utility topbar-selected {
-	@apply inline-block p-1 rounded bg-gray-200 dark:bg-gray-700;
+	@apply inline-block p-1 rounded bg-hover;
 }
 
 @utility topbar-separator {
@@ -307,8 +392,7 @@
 }
 
 @utility hoverable {
-	@apply hover:bg-gray-200 focus:bg-gray-200;
-	@apply dark:hover:bg-gray-700 dark:focus:bg-gray-700;
+	@apply hover:bg-hover focus:bg-hover;
 }
 
 @utility paginator {
@@ -327,11 +411,11 @@
 }
 
 @utility paginator-item-active {
-	@apply border-2 border-black dark:border-gray-200;
+	@apply border-2 border-fg;
 }
 
 @utility kn-table {
-	@apply border-2 border-collapse table-auto w-full mb-2 border-border;
+	@apply border-2 border-collapse table-auto w-full mb-2 border-line-strong;
 }
 
 @utility kn-table-slim {
@@ -339,7 +423,7 @@
 }
 
 @utility kn-table-simple-border {
-	@apply border-t border-border;
+	@apply border-t border-line-strong;
 }
 
 @utility kn-table-simple {
@@ -351,7 +435,7 @@
 }
 
 @utility kn-table-cell-notext {
-	@apply border-r px-4 py-2 border-border;
+	@apply border-r px-4 py-2 border-line-strong;
 }
 
 @utility kn-table-cell {
@@ -373,20 +457,24 @@
 	}
 
 	.alert {
-		@apply w-full my-2 px-4 py-2 border rounded-lg;
-		@apply bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600;
+		@apply w-full my-2 px-4 py-2 border border-line rounded-lg bg-surface-2;
 	}
+	/* A tone is its role colour as the border and a tint of it as the background.
+	   oklab, not oklch: mixing hues would turn the tint towards the surface's own. */
 	.alert-green {
-		@apply bg-green-100 border-green-400 text-green-900;
-		@apply dark:bg-green-950 dark:border-green-700 dark:text-green-100;
+		--alert: var(--success);
 	}
 	.alert-red {
-		@apply bg-red-100 border-red-400 text-red-900;
-		@apply dark:bg-red-950 dark:border-red-700 dark:text-red-100;
+		--alert: var(--danger);
 	}
 	.alert-yellow {
-		@apply bg-yellow-100 border-yellow-400 text-yellow-900;
-		@apply dark:bg-yellow-950 dark:border-yellow-700 dark:text-yellow-100;
+		--alert: var(--warning);
+	}
+	.alert-green,
+	.alert-red,
+	.alert-yellow {
+		background-color: color-mix(in oklab, var(--alert) 15%, var(--surface));
+		border-color: var(--alert);
 	}
 
 	/* ui.Checkbox, ui.Radio: a disabled box mutes its label. */
@@ -402,10 +490,8 @@ details > summary {
 summary::-webkit-details-marker {
 	@apply hidden;
 }
-summary {
-	@apply after:text-gray-600 dark:after:text-gray-200 after:ml-2;
-}
 summary::after {
+	@apply ml-2 text-fg-soft;
 	font-family: "Font Awesome 5 Free";
 	font-weight: 900;
 	content: "\f0d7";
@@ -418,17 +504,11 @@ summary {
 }
 
 @utility segment-colors {
-	@apply bg-gray-50 dark:bg-gray-900;
-	@apply border-gray-100 dark:border-gray-800;
-	@apply shadow-gray-200/50 hover:shadow-gray-200/50;
-	@apply dark:shadow-gray-800/50 dark:hover:shadow-gray-800/50;
+	@apply bg-surface border-surface-2 shadow-hover/50;
 }
 
 @utility segment-colors-2 {
-	@apply bg-gray-100 dark:bg-gray-800;
-	@apply border-gray-200 dark:border-gray-700;
-	@apply shadow-gray-300/50 hover:shadow-gray-300/50;
-	@apply dark:shadow-gray-700/50 dark:hover:shadow-gray-700/50;
+	@apply bg-surface-2 border-hover shadow-line/50;
 }
 
 @utility segment-panel {
@@ -443,62 +523,71 @@ summary {
 }
 
 .light-btn {
-	@apply cursor-pointer rounded-md shadow-xs border border-gr p-1;
+	@apply cursor-pointer rounded-md shadow-xs border border-line p-1;
 }
 
 @utility btn {
 	@apply inline-flex justify-center items-center px-4 py-2 leading-5 rounded-md font-medium ring-1;
 	@apply transition ease-in-out duration-150;
-
-	@apply bg-gray-200 text-gray-800 ring-gray-100/50;
-	@apply dark:bg-gray-700 dark:text-white dark:ring-gray-600/50;
 	font-family: inherit;
+	background-color: var(--neutral);
+	color: var(--on-neutral);
+	--tw-ring-color: var(--neutral);
 
 	&:not([disabled]) {
-		@apply hover:bg-gray-700 hover:text-white;
-		@apply active:bg-gray-700 active:text-white;
-		@apply focus:bg-gray-700 focus:text-white focus:outline-hidden;
-		@apply focus:ring-4 focus:ring-gray-600 hover:ring-2 hover:ring-gray-600;
-		@apply dark:hover:bg-gray-600 dark:hover:text-white;
-		@apply dark:active:bg-gray-600 dark:active:text-white;
-		@apply dark:focus:bg-gray-600 dark:focus:text-white;
-		@apply dark:focus:ring-gray-400 dark:hover:ring-gray-400;
+		@apply focus:outline-hidden focus:ring-4 hover:ring-2;
+
+		/* The neutral button moves towards the text colour, darker in light mode and
+		   lighter in dark, so that it never sinks into the panel behind it. */
+		&:hover,
+		&:focus {
+			background-color: color-mix(in oklab, var(--neutral), var(--fg) 10%);
+			--tw-ring-color: color-mix(in oklab, var(--neutral), var(--fg) 30%);
+		}
+		&:active {
+			background-color: color-mix(in oklab, var(--neutral), var(--fg) 18%);
+		}
+	}
+}
+
+/* A filled button is one colour, --btn: hover and focus darken it, active darkens
+   it further, and the ring, which shows around the darker fill, keeps the colour. */
+@utility btn-solid {
+	background-color: var(--btn);
+	color: var(--on-solid);
+	--tw-ring-color: var(--btn);
+
+	&:not([disabled]) {
+		@apply focus:outline-hidden;
+
+		&:hover,
+		&:focus {
+			background-color: color-mix(in oklab, var(--btn), black 20%);
+			--tw-ring-color: var(--btn); /* over the neutral ring that btn sets in these states */
+		}
+		&:active {
+			background-color: color-mix(in oklab, var(--btn), black 30%);
+		}
 	}
 }
 
 @utility btn-blue {
-	@apply bg-blue-500 text-white ring-blue-400;
-	@apply dark:bg-blue-600 dark:ring-blue-500;
-
-	&:not([disabled]) {
-		@apply hover:bg-blue-700 active:bg-blue-700;
-		@apply focus:bg-blue-700 focus:outline-hidden hover:ring-blue-600 focus:ring-blue-600;
-		@apply dark:hover:ring-blue-500 dark:focus:ring-blue-500;
-		@apply dark:hover:bg-blue-800 dark:active:bg-blue-800 dark:focus:bg-blue-800;
-		@apply dark:hover:text-white dark:active:text-white dark:focus:text-white;
-	}
+	--btn: var(--primary);
+	@apply btn-solid;
 }
 
 @utility btn-red {
-	@apply bg-red-500 text-white ring-red-400;
-	@apply dark:bg-red-600 dark:ring-red-500;
-
-	&:not([disabled]) {
-		@apply hover:bg-red-700 active:bg-red-700;
-		@apply focus:bg-red-700 focus:outline-hidden hover:ring-red-600 focus:ring-red-600;
-		@apply dark:hover:ring-red-500 dark:focus:ring-red-500;
-		@apply dark:hover:bg-red-800 dark:active:bg-red-800 dark:focus:bg-red-800;
-		@apply dark:hover:text-white dark:active:text-white dark:focus:text-white;
-	}
+	--btn: var(--danger);
+	@apply btn-solid;
 }
 
 @utility is-invalid {
-	@apply ring-red-500 ring-1;
+	@apply ring-danger ring-1;
 	@apply transition ease-out duration-500;
 }
 
 @utility is-valid {
-	@apply ring-green-500 ring-1;
+	@apply ring-success ring-1;
 	@apply transition ease-out duration-500;
 }
 
@@ -506,16 +595,25 @@ summary {
 .form-textarea,
 .form-select,
 .form-multiselect {
-	@apply rounded-lg! dark:bg-gray-600! dark:text-white! border-gr!;
+	@apply rounded-lg! bg-field! text-fg! border-line!;
 }
 
 .form-input:disabled {
-	@apply dark:bg-gray-700! text-gray-600! dark:text-gray-200!;
+	@apply bg-hover! text-fg-soft!;
+}
+
+/* The forms plugin has its own blue for focus rings and checked boxes. */
+:is(.form-input, .form-textarea, .form-select, .form-multiselect, .form-checkbox, .form-radio):focus {
+	--tw-ring-color: var(--primary);
+}
+.form-checkbox,
+.form-radio {
+	color: var(--primary);
 }
 
 /* Unlayered, to beat the padding of the forms plugin's own .form-input utility. */
 .form-input {
-	@apply px-2 py-2 border bg-white text-black;
+	@apply px-2 py-2 border;
 }
 
 /* Layered, so that block or hidden on a ui.Input wins. */
@@ -540,7 +638,7 @@ select.form-select-mini {
 }
 
 @utility badge-lite {
-	@apply inline-block rounded-md py-1 px-2 text-base bg-teal-700 text-white h-fit;
+	@apply inline-block rounded-md py-1 px-2 text-base bg-accent text-on-solid h-fit;
 }
 
 @utility badge {
@@ -548,58 +646,58 @@ select.form-select-mini {
 }
 
 @utility badge-red {
-	@apply bg-red-700;
+	@apply bg-danger;
 }
 
 @utility badge-green {
-	@apply bg-green-700;
+	@apply bg-success;
 }
 
 @utility badge-blue {
-	@apply bg-blue-500 text-white ring-blue-400;
-	@apply dark:bg-blue-600 dark:ring-blue-500;
+	@apply bg-primary;
 }
 
 @utility text-muted {
-	@apply text-gray-500! dark:text-gray-300!;
+	@apply text-fg-muted!;
 }
 
 @utility tag {
-	@apply inline-block rounded-md py-1 px-2 my-1 bg-teal-700 text-white h-fit;
+	@apply inline-block rounded-md py-1 px-2 my-1 bg-accent text-on-solid h-fit;
 }
 @utility tag-author {
-	@apply bg-amber-400 dark:bg-amber-700;
+	@apply bg-tag-author;
 }
 @utility tag-contest {
-	@apply bg-green-400 dark:bg-green-700;
+	@apply bg-tag-contest;
 }
 @utility tag-method {
-	@apply bg-fuchsia-400 dark:bg-fuchsia-700;
+	@apply bg-tag-method;
 }
 @utility tag-other {
-	@apply bg-cyan-400 dark:bg-cyan-700;
+	@apply bg-tag-other;
 }
 
 @utility tag-editable {
 	@apply outline-hidden;
 	&:empty::before {
 		content: attr(data-bf);
-		@apply text-gray-300 italic;
+		@apply italic text-on-solid/70;
 	}
 }
 
 @utility modal-container {
 	&[open] {
-		@apply z-50 p-4 md:inset-0 dark:bg-gray-800 rounded-lg shadow-lg;
+		@apply z-50 p-4 md:inset-0 bg-raised rounded-lg shadow-lg;
 		@apply flex flex-col items-stretch;
-		@apply border-2 border-gr;
+		@apply border-2 border-line;
 		@apply max-h-[95vh]! lg:max-h-[70vh]!;
 		@apply max-w-[90vw] lg:max-w-[50vw];
 		@apply overflow-hidden;
 	}
 
 	&::backdrop {
-		@apply opacity-60 bg-black;
+		/* The fallback is for browsers where ::backdrop does not inherit variables. */
+		background-color: var(--scrim, rgb(0 0 0 / 0.6));
 	}
 }
 
@@ -612,11 +710,11 @@ select.form-select-mini {
 }
 
 @utility modal-header {
-	@apply flex border-b-2 border-gr justify-between items-center pb-1;
+	@apply flex border-b-2 border-line justify-between items-center pb-1;
 }
 
 @utility modal-close {
-	@apply text-2xl mr-2 rounded-lg border border-gr px-2 py-1 ml-4 shadow-xs;
+	@apply text-2xl mr-2 rounded-lg border border-line px-2 py-1 ml-4 shadow-xs;
 }
 
 @utility modal-content {
@@ -624,7 +722,7 @@ select.form-select-mini {
 }
 
 @utility modal-footer {
-	@apply flex border-t-2 border-gr justify-end items-center pt-2;
+	@apply flex border-t-2 border-line justify-end items-center pt-2;
 	&:not(:has(:first-child)) {
 		@apply hidden;
 	}
@@ -664,7 +762,7 @@ select.form-select-mini {
 }
 
 code {
-	@apply bg-hljs rounded-md mt-2 mb-2 px-1;
+	@apply bg-code rounded-md mt-2 mb-2 px-1;
 }
 pre code:not(.hljs) {
 	@apply block px-2 py-1;
@@ -684,8 +782,7 @@ server-timestamp:not(:defined) {
 }
 
 blockquote {
-	@apply rounded-md p-3 my-2 border-l-4 border-gray-300 bg-gray-100 dark:border-gray-500 dark:bg-gray-800;
-	@apply italic leading-relaxed;
+	@apply rounded-md p-3 my-2 border-l-4 border-line bg-surface-2 italic leading-relaxed;
 }
 
 pre {
@@ -696,7 +793,7 @@ pre {
 	word-wrap: break-word; /* Internet Explorer 5.5+ */
 	tab-size: 4;
 	@apply break-normal;
-	@apply bg-hljs rounded-lg px-2 mt-1 mb-1 overflow-hidden;
+	@apply bg-code rounded-lg px-2 mt-1 mb-1 overflow-hidden;
 }
 
 body {
@@ -707,9 +804,8 @@ body {
 
 html {
 	tab-size: 4;
-	@apply font-sans;
+	@apply font-sans bg-page text-fg;
 	font-variant: tabular-nums;
-	/* @apply dark:bg-gray-900 dark:text-white; */
 }
 
 /* @media (prefers-color-scheme: dark) {
@@ -717,13 +813,6 @@ html {
 		color-scheme: dark;
 	}
 } */
-html.dark {
-	/* We'll soon probably use the class strategy instead of browser preference */
-	color-scheme: dark;
-	@apply bg-gray-950 text-white;
-}
-
 @utility form-label {
-	@apply text-xl text-gray-700 mr-2;
-	@apply dark:text-white;
+	@apply text-xl text-fg-soft mr-2;
 }

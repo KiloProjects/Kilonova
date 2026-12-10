@@ -23,7 +23,7 @@ var tagTypes = map[kilonova.TagType]string{
 // Tag links to the tag's page, coloured by its type; wide adds horizontal margin.
 func Tag(tag *kilonova.Tag, wide bool, classes ...string) Node {
 	tagType, ok := tagTypes[tag.Type]
-	cls := Classes{"tag": true, "mx-1": wide, tagType: ok, "bg-teal-700": !ok}
+	cls := Classes{"tag": true, "mx-1": wide, tagType: ok, "bg-accent": !ok}
 	for _, c := range classes {
 		cls[c] = true
 	}

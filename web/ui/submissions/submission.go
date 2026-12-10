@@ -229,7 +229,7 @@ func testRow(ctx context.Context, params testTableParams, st *kilonova.SubTest) 
 			Td(Text(fmt.Sprint(math.Floor(st.Time*1000)) + " ms")),
 			Td(Text(humanize.IBytes(uint64(st.Memory * 1024)))),
 			Td(testVerdict(ctx, st.Verdict)),
-			If(classic, Td(Class("text-black score-cell"), Data("score", st.Percentage.String()), score)),
+			If(classic, Td(Class("text-on-score score-cell"), Data("score", st.Percentage.String()), score)),
 		}
 	default:
 		cells = Group{Td(), Td(), Td(Div(Class("fas fa-spinner animate-spin"), Role("status")), Text(" "), ui.T(ctx, "waiting")), If(classic, dash)}

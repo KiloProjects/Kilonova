@@ -1,6 +1,8 @@
 package adminviews
 
 import (
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -99,5 +101,34 @@ func TestCatalog(t *testing.T) {
 			"<h2>Badges</h2>", "<h2>Alerts</h2>", "<h2>Tables</h2>", "<h2>Page layout</h2>",
 			// the example links point at these
 			`<section id="buttons"`, `<section id="tables"`, `<form onsubmit="return false"`)
+	})
+
+	t.Run("shows the colour tokens and the pairs that must stay readable", func(t *testing.T) {
+		got := uitest.Render(t, Catalog(enCtx))
+		uitest.Contains(t, got, `<section id="colour-tokens"`, `style="background-color: var(--surface-2)"`, `style="background-color: var(--on-neutral)"`,
+			`<span class="bg-tag-other text-on-solid rounded-md px-2 py-1">on-solid on tag-other<span class="ml-2 font-bold" data-ratio=""></span></span>`,
+			`<p class="text-fg-muted">fg-muted on surface-2<span`, `<p class="text-link">link on page<span`, "fg on the warning tint")
+		// 8 fills, 4 texts on 3 surfaces, 3 alert tints: each has a slot for its measured ratio
+		require.Equal(t, 23, strings.Count(got, `data-ratio=""`))
+	})
+
+	t.Run("has a control to override each theme token", func(t *testing.T) {
+		got := uitest.Render(t, Catalog(enCtx))
+		uitest.Contains(t, got, `<form id="token-overrides"`, `<input data-token="--hue-brand" type="range" min="0" max="360"`,
+			`<input data-token="--hue-neutral" type="range"`, `<input data-token="--primary" type="color"`, `<input data-token="--tag-other" type="color"`,
+			`onclick="this.form.reset()"`)
+	})
+
+	t.Run("has a swatch for every colour token of tailwind.css", func(t *testing.T) {
+		css, err := os.ReadFile("../../assets/tailwind.css")
+		require.NoError(t, err)
+		tokens := regexp.MustCompile(`--color-([a-z0-9-]+): var\(--`).FindAllStringSubmatch(string(css), -1)
+		require.NotEmpty(t, tokens)
+		got := uitest.Render(t, Catalog(enCtx))
+		for _, m := range tokens {
+			if !strings.HasPrefix(m[1], "gray-") { // the scale the tokens are made of, not a token
+				require.Contains(t, got, "var(--"+m[1]+")", "add %q to colourTokens in catalog.go", m[1])
+			}
+		}
 	})
 }

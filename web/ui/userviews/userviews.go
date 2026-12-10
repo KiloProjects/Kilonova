@@ -264,8 +264,7 @@ const maxSize = 10000
 document.getElementById("newBio").addEventListener("input", e => {
 	document.getElementById("bio_len").innerText = e.currentTarget.value.length
 	document.getElementById("bio_len_notice").classList.toggle("text-muted", !(e.currentTarget.value.length > maxSize))
-	document.getElementById("bio_len_notice").classList.toggle("text-red-600", e.currentTarget.value.length > maxSize)
-	document.getElementById("bio_len_notice").classList.toggle("dark:text-red-400", e.currentTarget.value.length > maxSize)
+	document.getElementById("bio_len_notice").classList.toggle("text-danger", e.currentTarget.value.length > maxSize)
 })
 `
 

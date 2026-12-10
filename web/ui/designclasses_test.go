@@ -7,7 +7,9 @@ import (
 	"go/token"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,37 +90,14 @@ var budget = map[string]struct {
 // difference from budget.
 func TestDesignClassBudget(t *testing.T) {
 	files := map[string]map[string]int{} // class -> file -> uses
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Dir(path) == "." || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return err
-		}
-		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			lit, ok := n.(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
-				return true
+	eachClassToken(t, func(path, tok string) {
+		if _, ok := budget[tok]; ok && filepath.Dir(path) != "." {
+			if files[tok] == nil {
+				files[tok] = map[string]int{}
 			}
-			s, _ := strconv.Unquote(lit.Value)
-			// A token is a run of class-name characters, so `lg:btn` and `?x=btn` are not uses of `btn` but `.btn` and `'btn'` are.
-			for _, tok := range strings.FieldsFunc(s, func(r rune) bool {
-				return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-_:/=", r)
-			}) {
-				if _, ok := budget[tok]; ok {
-					if files[tok] == nil {
-						files[tok] = map[string]int{}
-					}
-					files[tok][path]++
-				}
-			}
-			return true
-		})
-		return nil
+			files[tok][path]++
+		}
 	})
-	require.NoError(t, err)
 
 	for _, class := range slices.Sorted(maps.Keys(budget)) {
 		b, got := budget[class], 0
@@ -136,4 +115,97 @@ func TestDesignClassBudget(t *testing.T) {
 			t.Errorf("%q is spelled %d times in views, budget is %d: lower the budget to %d", class, got, b.n, got)
 		}
 	}
+}
+
+// classTokens splits s into runs of class-name characters, so `lg:btn` and `?x=btn`
+// are not the token `btn` but `.btn` and `'btn'` are.
+func classTokens(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-_:/=", r)
+	})
+}
+
+// eachClassToken calls fn for every class token in the string literals of the
+// non-test Go files of web/ui, the root package included.
+func eachClassToken(t *testing.T, fn func(path, tok string)) {
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				s, _ := strconv.Unquote(lit.Value)
+				for _, tok := range classTokens(s) {
+					fn(path, tok)
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+var (
+	// bg-red-700, hover:text-gray-600/50, border-black, var(--color-blue-500): a colour of Tailwind's palette.
+	paletteColour = regexp.MustCompile(`^(?:[\w-]+:)*([a-z-]+)-(?:(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|black|white)(?:/\d+)?$`)
+	darkVariant   = regexp.MustCompile(`(?:^|:)dark:`)
+	// The role that replaces a palette family; the others have no single answer.
+	paletteRole = map[string]string{"red": "danger", "green": "success", "blue": "primary", "teal": "accent", "yellow": "warning"}
+)
+
+// colourProblem says what is wrong with a class token that names a colour outside
+// the tokens of tailwind.css, or returns "" for any other token.
+func colourProblem(tok string) string {
+	const tokens = "a token utility (text-fg, text-fg-soft, text-fg-muted, bg-surface, bg-raised, border-line, text-danger, bg-primary, …)"
+	if darkVariant.MatchString(tok) {
+		return "is a dark: variant, but the tokens carry the mode: use " + tokens
+	}
+	m := paletteColour.FindStringSubmatch(tok)
+	if m == nil {
+		return ""
+	}
+	if role, ok := paletteRole[m[2]]; ok {
+		return fmt.Sprintf("names a palette colour: use %s-%s or another token utility", m[1], role)
+	}
+	return "names a palette colour: use " + tokens
+}
+
+// TestNoPaletteColoursInViews keeps colours in the token block of tailwind.css:
+// no Go file of web/ui may spell a Tailwind palette utility or a dark: variant.
+func TestNoPaletteColoursInViews(t *testing.T) {
+	eachClassToken(t, func(path, tok string) {
+		if problem := colourProblem(tok); problem != "" {
+			t.Errorf("%s: %q %s", path, tok, problem)
+		}
+	})
+}
+
+// TestNoPaletteColoursInStylesheet does the same for the component styles: outside
+// the block between tokens:start and tokens:end, tailwind.css names tokens only.
+func TestNoPaletteColoursInStylesheet(t *testing.T) {
+	css, err := os.ReadFile("../assets/tailwind.css")
+	require.NoError(t, err)
+	inBlock, blocks := false, 0
+	for i, line := range strings.Split(string(css), "\n") {
+		switch {
+		case strings.Contains(line, "/* tokens:start */"):
+			inBlock = true
+		case strings.Contains(line, "/* tokens:end */"):
+			inBlock = false
+			blocks++
+		case !inBlock:
+			for _, tok := range classTokens(line) {
+				if problem := colourProblem(tok); problem != "" {
+					t.Errorf("tailwind.css:%d: %q %s", i+1, tok, problem)
+				}
+			}
+		}
+	}
+	require.Equal(t, 1, blocks, "tailwind.css must have one tokens:start … tokens:end block")
 }
