@@ -24,7 +24,7 @@ golangci-lint run            # config in .golangci.yaml
 - `./kn main` runs the platform; `./kn grader-serve` runs a standalone remote grader. Startup config is `KN_*` environment variables (`.env` in the cwd is loaded by the process; `.env.example` and `kn --help` list them); runtime-editable settings live in the `flags` table in Postgres.
 - `./kn impersonate-token --username NAME` (or `--user-id N`, exactly one of the two) creates a session for that user and prints its ID, alone, on stdout (logs go to stderr). **When testing a feature needs a signed-in user, run it** instead of asking for a password or going through `/login`: `SID=$(./kn impersonate-token --username NAME)`. Send the ID as the `kn-sessionid` cookie for pages (`curl -b "kn-sessionid=$SID"`, or add the cookie in Playwright) and as the bare `Authorization: $SID` header for `/api` and `/api/v2`. It needs the platform's environment (`KN_DB_DSN`, `KN_DATA_DIR`), so run it from the directory holding the platform's `.env`. The session lasts 24 hours from its last use; `POST /logout` with the cookie ends it sooner.
 - CLI tools are Go tool deps (`go tool goi18n`).
-- Docs site: `mkdocs` (see mkdocs.yml, `scripts/build_docs.sh`).
+- Docs site: `zensical build` reads `mkdocs.yml` and writes `docs_site/` (`zensical serve` to preview). `.github/workflows/docs.yml` deploys it to GitHub Pages (docs.kilonova.ro) on every push to master.
 
 ## Architecture
 

@@ -2,7 +2,7 @@ site_name: Kilonova Documentation
 site_url: https://docs.kilonova.ro
 repo_url: https://github.com/KiloProjects/Kilonova
 repo_name: Kilonova
-edit_uri: edit/main/docs/
+edit_uri: edit/master/docs/
 site_dir: docs_site
 theme:
   name: material
