@@ -13,6 +13,8 @@ import (
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/contests"
+	"github.com/KiloProjects/kilonova/web/ui/problems"
+	"github.com/KiloProjects/kilonova/web/ui/submissions"
 	g "maragu.dev/gomponents"
 )
 
@@ -315,6 +317,38 @@ func (rt *Web) contestLeaderboard() http.HandlerFunc {
 		rt.runLayout(w, r, &LayoutParams{
 			Title:   kilonova.GetText(util.Language(r), "leaderboard"),
 			Content: contests.Leaderboard(r.Context(), rt.contestPage(r, "contest_leaderboard")),
+		})
+	}
+}
+
+func (rt *Web) contestSubmissions() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		contest, u := util.Contest(r), user.UserBrief(r)
+		if !rt.base.CanViewContestSubmissions(u, contest) {
+			rt.statusPage(w, r, 403, "You are not allowed to view the contest's submissions")
+			return
+		}
+		query := parseSubsViewerQuery(r)
+		query.ContestID = &contest.ID
+		subs, err := rt.base.Submissions(r.Context(), buildSubsFilter(query), true, u)
+		if err != nil {
+			rt.statusPage(w, r, 500, "Couldn't fetch submissions")
+			return
+		}
+		rt.runLayout(w, r, &LayoutParams{
+			Title: kilonova.GetText(util.Language(r), "submissions"),
+			Head:  ui.NoRobots(),
+			Content: g.Group{
+				problems.Topbar(r.Context(), rt.problemTopbar(r, "contest_submissions", -1)),
+				submissions.SubsViewer(r.Context(), submissions.SubsViewerParams{
+					Submissions: subs,
+					Query:       query,
+					Overwrites:  submissions.SubsViewerOverwrites{ContestID: true},
+					NumPages:    (subs.Count + 49) / 50,
+					Languages:   rt.base.EnabledLanguages(),
+					IsAdmin:     u.IsAdmin(),
+				}),
+			},
 		})
 	}
 }

@@ -40,6 +40,15 @@ func TestTopbar(t *testing.T) {
 		uitest.Contains(t, got, `href="/contests/3/manage/edit"`, `class="p-1 topbar-selected" href="/contests/3/leaderboard"`, `data-qna-poll="5000"`)
 		uitest.NotContains(t, got, "/problems/", "topbar-separator-lg")
 	})
+	t.Run("contest submissions tab sits after the leaderboard, on contest pages only", func(t *testing.T) {
+		p := TopbarParams{Problem: pb, Contest: ended, URLPrefix: "/contests/3", Page: "contest_general", LeaderboardVisible: true, SubmissionsVisible: true}
+		got := uitest.Render(t, Topbar(ctx, &p))
+		uitest.Contains(t, got, `href="/contests/3/leaderboard">Leaderboard</a> <div class="topbar-separator"></div> <a class="p-1" href="/contests/3/submissions"`)
+		p.SubmissionsVisible = false
+		uitest.NotContains(t, uitest.Render(t, Topbar(ctx, &p)), "/submissions")
+		p.SubmissionsVisible, p.Page = true, "pb_statement"
+		uitest.NotContains(t, uitest.Render(t, Topbar(ctx, &p)), `href="/contests/3/submissions"`)
+	})
 	t.Run("ended contest problem shows the warning", func(t *testing.T) {
 		got := uitest.Render(t, Topbar(ctx, &TopbarParams{Problem: pb, Contest: ended, URLPrefix: "/contests/3", Page: "pb_statement"}))
 		uitest.Contains(t, got, "data-strip-contest", `href="/contests/3/problems/7/submissions"`)

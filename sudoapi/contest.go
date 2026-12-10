@@ -314,6 +314,11 @@ func (s *BaseAPI) CanViewContestProblems(ctx context.Context, user *kilonova.Use
 	return s.CanSubmitInContest(user, contest)
 }
 
+// CanViewContestSubmissions gates the contest's FULL submission list page: editors only until the contest ends.
+func (s *BaseAPI) CanViewContestSubmissions(user *kilonova.UserBrief, contest *kilonova.Contest) bool {
+	return contest.Ended() || contest.IsEditor(user)
+}
+
 func (s *BaseAPI) CanViewContestLeaderboard(user *kilonova.UserBrief, contest *kilonova.Contest) bool {
 	if !s.IsContestVisible(user, contest) {
 		return false

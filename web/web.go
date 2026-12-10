@@ -211,6 +211,7 @@ func (rt *Web) Handler() http.Handler {
 				r.Get("/communication", rt.contestCommunication())
 
 				r.Get("/leaderboard", rt.contestLeaderboard())
+				r.Get("/submissions", rt.contestSubmissions())
 
 				r.Route("/manage", func(r chi.Router) {
 					r.Use(rt.mustBeContestEditor)

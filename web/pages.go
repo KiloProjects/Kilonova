@@ -35,6 +35,7 @@ func (rt *Web) problemTopbar(r *http.Request, page string, pageID int) *ProblemT
 	if contest != nil {
 		t.CanSubmitInContest = rt.base.CanSubmitInContest(u, contest)
 		t.LeaderboardVisible = rt.base.CanViewContestLeaderboard(u, contest)
+		t.SubmissionsVisible = rt.base.CanViewContestSubmissions(u, contest)
 	}
 	return t
 }

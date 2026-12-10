@@ -22,6 +22,7 @@ type TopbarParams struct {
 	Authed             bool // user is logged in
 	CanSubmitInContest bool // only read when Contest != nil
 	LeaderboardVisible bool // only read when Contest != nil
+	SubmissionsVisible bool // contest-wide submission list; only read when Contest != nil
 	FullyVisible       bool // problem is fully visible to the user
 
 	Contest *kilonova.Contest
@@ -37,7 +38,7 @@ type TopbarParams struct {
 func Topbar(ctx context.Context, t *TopbarParams) Node {
 	problemPage, editProblemPage := true, true
 	switch t.Page {
-	case "contest_general", "contest_edit", "contest_registrations", "contest_communication", "contest_leaderboard":
+	case "contest_general", "contest_edit", "contest_registrations", "contest_communication", "contest_leaderboard", "contest_submissions":
 		problemPage = false
 	case "pb_statement", "pb_submissions", "pb_submit":
 		editProblemPage = false
@@ -77,6 +78,8 @@ func topbarHeading(ctx context.Context, t *TopbarParams) Node {
 		return B(Text(contestName()+" | "), ui.T(ctx, "communication"))
 	case "contest_leaderboard":
 		return B(Text(contestName()+" | "), ui.T(ctx, "leaderboard"))
+	case "contest_submissions":
+		return B(Text(contestName()+" | "), ui.T(ctx, "submissions"))
 	case "pb_statement", "pb_submissions", "pb_submit":
 		name := t.Problem.Name
 		if t.Contest != nil {
@@ -107,6 +110,7 @@ func contestTabs(ctx context.Context, t *TopbarParams, problemPage bool) []Node 
 		ui.Tab{Key: "contest_edit", Href: pre + "/manage/edit", Label: ui.T(ctx, "contest_edit"), Hide: !t.IsContestEditor},
 		ui.Tab{Key: "contest_registrations", Href: pre + "/manage/registrations", Label: ui.T(ctx, "contest_registrations"), Hide: !t.IsContestEditor},
 		ui.Tab{Key: "contest_leaderboard", Href: pre + "/leaderboard", Label: ui.T(ctx, "leaderboard"), Hide: !t.LeaderboardVisible},
+		ui.Tab{Key: "contest_submissions", Href: pre + "/submissions", Label: ui.T(ctx, "submissions"), Hide: !t.SubmissionsVisible || problemPage},
 	)}
 	if problemPage {
 		tabs = append(tabs, ui.TabGroupSeparator())
