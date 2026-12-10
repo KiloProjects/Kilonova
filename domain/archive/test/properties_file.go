@@ -40,6 +40,7 @@ type PropertiesRaw struct {
 	ConsoleInput *string  `props:"console_input"`
 	TestName     *string  `props:"test_name"`
 	ProblemName  *string  `props:"problem_name"`
+	SourceSize   *int     `props:"source_size"`
 
 	MergeAttachments *string `props:"merge_attachments"`
 
@@ -202,6 +203,9 @@ func ProcessPropertiesFile(ctx *ArchiveCtx, r io.Reader) error {
 	}
 	if rawProps.CommunicationProcesses != nil {
 		props.CommunicationProcesses = rawProps.CommunicationProcesses
+	}
+	if rawProps.SourceSize != nil && *rawProps.SourceSize > 0 {
+		props.SourceSize = rawProps.SourceSize
 	}
 
 	// handle subtasks

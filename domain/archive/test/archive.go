@@ -52,6 +52,7 @@ type properties struct {
 	ProblemName  *string
 
 	DefaultPoints *decimal.Decimal
+	SourceSize    *int
 
 	SubtaskedTests []int
 
@@ -502,6 +503,9 @@ func ProcessTestArchive(ctx context.Context, pb *kilonova.Problem, ar fs.FS, bas
 		}
 		if aCtx.props.Source != nil {
 			upd.SourceCredits, shouldUpd = aCtx.props.Source, true
+		}
+		if aCtx.props.SourceSize != nil {
+			upd.SourceSize, shouldUpd = aCtx.props.SourceSize, true
 		}
 		if aCtx.props.ConsoleInput != nil {
 			upd.ConsoleInput, shouldUpd = aCtx.props.ConsoleInput, true
