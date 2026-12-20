@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"log/slog"
 	"testing"
 
 	"github.com/KiloProjects/kilonova/eval"
@@ -38,4 +39,26 @@ func TestMergeStatsFirstUserFailureWins(t *testing.T) {
 
 	oom := &eval.RunStats{MemoryLimitExceeded: true}
 	require.True(t, mergeStats(true, ok, oom).MemoryLimitExceeded)
+}
+
+func TestParseResponseReportsOOMKillAsMemoryLimit(t *testing.T) {
+	cases := []struct {
+		name  string
+		stats eval.RunStats
+		want  string
+	}{
+		{"oom killed", eval.RunStats{Status: "SG", ExitSignal: 9, Message: "Caught fatal signal 9", MemoryLimitExceeded: true}, "translate:memory_limit"},
+		{"oom in child, parent exits nonzero", eval.RunStats{Status: "RE", ExitCode: 1, Message: "Exited with error status 1", MemoryLimitExceeded: true}, "translate:memory_limit"},
+		{"plain segfault", eval.RunStats{Status: "SG", ExitSignal: 11, Message: "Caught fatal signal 11"}, "Caught fatal signal 11"},
+		{"time limit wins over memory", eval.RunStats{Status: "TO", Message: "Time limit exceeded", MemoryLimitExceeded: true}, "translate:timeout"},
+		{"oom kill of a child, program still exits 0", eval.RunStats{MemoryLimitExceeded: true}, "translate:memory_limit"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := parseResponse(t.Context(), &c.stats, slog.New(slog.DiscardHandler), "out")
+			if got.Comments != c.want {
+				t.Fatalf("Comments = %q, want %q", got.Comments, c.want)
+			}
+		})
+	}
 }

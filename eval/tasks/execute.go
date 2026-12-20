@@ -253,10 +253,14 @@ func parseResponse(ctx context.Context, stats *eval.RunStats, logger *slog.Logge
 		} else {
 			resp.Comments = "translate:timeout"
 		}
-	case "RE":
-		resp.Comments = msg
-	case "SG":
-		resp.Comments = msg
+	case "RE", "SG":
+		// A program the memory cgroup OOM-kills dies by signal 9 (status SG,
+		// or RE when a parent process reports it): report it as what it is.
+		if stats.MemoryLimitExceeded {
+			resp.Comments = "translate:memory_limit"
+		} else {
+			resp.Comments = msg
+		}
 	case "XX":
 		resp.Comments = "Sandbox Error: " + msg
 		slog.WarnContext(ctx, "Sandbox error detected, check grader.log for more details", slog.Any("output_name", outputName))
