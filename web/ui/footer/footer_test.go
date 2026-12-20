@@ -25,6 +25,28 @@ func TestView(t *testing.T) {
 		require.NotContains(t, uitest.Render(t, View(ctx, 0, time.Now())), `href="/donate"`, "donate link shown while disabled")
 	})
 
+	t.Run("contact link follows its flag", func(t *testing.T) {
+		ctx := config.WithFlagset(ctx, config.NewFlagset())
+		require.Contains(t, uitest.Render(t, View(ctx, 0, time.Now())), "mailto:admin@kilonova.ro")
+		require.NoError(t, flags.ContactEmail.Update(ctx, ""))
+		require.NotContains(t, uitest.Render(t, View(ctx, 0, time.Now())), "mailto:", "contact link shown while empty")
+	})
+
+	t.Run("a modified instance links its own source and credits Kilonova", func(t *testing.T) {
+		ctx := config.WithFlagset(ctx, config.NewFlagset())
+		got := uitest.Render(t, View(ctx, 0, time.Now()))
+		require.Contains(t, got, upstreamRepo)
+		require.NotContains(t, got, "bazat pe Kilonova", "default instance credits itself")
+
+		require.NoError(t, flags.SourceCodeURL.Update(ctx, "https://example.com/fork"))
+		require.NoError(t, flags.NavbarBranding.Update(ctx, "Exemplu"))
+		got = uitest.Render(t, View(ctx, 0, time.Now()))
+		require.Contains(t, got, `href="https://example.com/fork"`)
+		require.Contains(t, got, upstreamRepo, "upstream link dropped")
+		require.Contains(t, got, "Exemplu este bazat pe Kilonova")
+		require.NotContains(t, got, "Kilonova community")
+	})
+
 	t.Run("query count is admin-only", func(t *testing.T) {
 		got := uitest.Render(t, View(ctx, 0, time.Now()))
 		require.Contains(t, got, "<details", "timings missing")

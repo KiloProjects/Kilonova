@@ -178,6 +178,8 @@ var settingsGroups = []settingsGroup{
 		"feature.frontend.navbar.submissions_btn",
 		"frontend.footer.discord_id",
 		"frontend.footer.cc_disclaimer",
+		"frontend.footer.contact_email",
+		"frontend.footer.source_url",
 		"feature.frontend.footer.time_statistics",
 	}},
 	{"settings.group.donations", []string{

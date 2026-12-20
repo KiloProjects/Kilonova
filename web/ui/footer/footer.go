@@ -51,17 +51,19 @@ func View(ctx context.Context, prepareDuration time.Duration, renderStart time.T
 								Span(ID("footer_server_time"), Text(time.Now().Format("15:04:05"))))),
 							If(kilonova.DebugMode(), Li(Span(Class("black-span"), icon("text-danger fas fa-exclamation-triangle"), Text(" Debug Mode active")))),
 							If(flags.DiscordInviteID.Get(ctx) != "", Li(link("/links/discord", icon("fab fa-discord"), Text(" Discord Server"), Target("_blank")))),
-							Li(externalLink("https://github.com/KiloProjects/Kilonova", icon("fab fa-github"), Text(" GitHub"))),
+							If(flags.SourceCodeURL.Get(ctx) != "", Li(externalLink(flags.SourceCodeURL.Get(ctx), icon("fab fa-github"), Text(" "), ui.T(ctx, "footer.source_code")))),
+							Li(externalLink(upstreamRepo, icon("fab fa-github"), Text(" "), If(flags.SourceCodeURL.Get(ctx) != "", ui.T(ctx, "footer.upstream")), If(flags.SourceCodeURL.Get(ctx) == "", Text("GitHub")))),
 							Li(link("/termsOfService", icon("fas fa-gavel"), Text(" "), ui.T(ctx, "termsOfService"), Rel("noopener noreferrer"))),
 							Li(link("/privacyPolicy", icon("fas fa-unlock"), Text(" "), ui.T(ctx, "privacyPolicy"), Rel("noopener noreferrer"))),
-							Li(externalLink("mailto:admin@kilonova.ro?subject=Contact", icon("fas fa-envelope"), Text(" Contact"))),
+							If(flags.ContactEmail.Get(ctx) != "", Li(externalLink("mailto:"+flags.ContactEmail.Get(ctx)+"?subject=Contact", icon("fas fa-envelope"), Text(" Contact")))),
 						),
 					),
 					Div(Class("h-auto mb-2 reset-list"),
 						Div(Class("text-lg"), ui.T(ctx, "credits")),
 						Ul(
 							Li(Class("pl-0"), externalLink("https://github.com/AlexVasiluta", Text("Platform made with "), icon("fas fa-heart"), Text(" by Alex Vasiluță "))),
-							Li(Class("black-span pl-0"), Text("Problems generously uploaded by the Kilonova community")),
+							If(flags.NavbarBranding.Get(ctx) != "Kilonova", Li(Class("black-span pl-0"), ui.T(ctx, "footer.based_on", flags.NavbarBranding.Get(ctx)))),
+							If(flags.NavbarBranding.Get(ctx) == "Kilonova", Li(Class("black-span pl-0"), Text("Problems generously uploaded by the Kilonova community"))),
 							If(flags.CCDisclaimer.Get(ctx), Li(Class("black-anchor pl-0"),
 								Text("Cu excepția cazurilor unde este specificat diferit, conținutul platformei este publicat sub licența "),
 								A(Rel("license"), Href("https://creativecommons.org/licenses/by-nc-sa/4.0/"), Text("CC BY-NC-SA 4.0")),
@@ -94,6 +96,8 @@ func View(ctx context.Context, prepareDuration time.Duration, renderStart time.T
 		If(flags.GoatCounterDomain.Get(ctx) != "", Script(Data("goatcounter", flags.GoatCounterDomain.Get(ctx)+"/count"), Async(), Src(flags.GoatCounterDomain.Get(ctx)+"/count.js"))),
 	}
 }
+
+const upstreamRepo = "https://github.com/KiloProjects/Kilonova"
 
 func link(href string, children ...Node) Node {
 	return A(Class("black-anchor"), Href(href), Group(children))

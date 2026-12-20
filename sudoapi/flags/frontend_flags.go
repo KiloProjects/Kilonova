@@ -10,6 +10,8 @@ import (
 var (
 	CCDisclaimer    = config.GenFlag("frontend.footer.cc_disclaimer", true, "CC disclaimer in footer")
 	DiscordInviteID = config.GenFlag("frontend.footer.discord_id", "Qa6Ytgh", "Invite ID for Discord server")
+	ContactEmail    = config.GenFlag("frontend.footer.contact_email", "admin@kilonova.ro", "Contact address in footer (empty hides the link)")
+	SourceCodeURL   = config.GenFlag("frontend.footer.source_url", "", "Source code of this instance, if it runs a modified version (AGPL-3.0 section 13); empty shows only the upstream repository")
 
 	AllSubsPage       = config.GenFlag("feature.frontend.all_subs_page", true, "Anyone can view all submissions")
 	ViewOtherProfiles = config.GenFlag("feature.frontend.view_other_profiles", true, "Allow anyone to view other profiles")

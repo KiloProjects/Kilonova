@@ -582,6 +582,18 @@ ro = "Numărul de query-uri DB"
 en = "Credits"
 ro = "Credite"
 
+[footer.based_on]
+en = "%s is based on Kilonova, free software released under the AGPL-3.0 license"
+ro = "%s este bazat pe Kilonova, software liber publicat sub licența AGPL-3.0"
+
+[footer.source_code]
+en = "Source code"
+ro = "Cod sursă"
+
+[footer.upstream]
+en = "Original Kilonova project"
+ro = "Proiectul Kilonova original"
+
 [frontPage]
 en = "Front page"
 ro = "Pagina principală"
