@@ -46,7 +46,7 @@ func TestProfile(t *testing.T) {
 	p := ProfileParams{User: target, BioHTML: "<p>hi</p>", SolvedCount: 1}
 	t.Run("admin gets the manage form", func(t *testing.T) {
 		got := uitest.Render(t, Profile(admin, p))
-		uitest.Contains(t, got, "managerUserForm", "/user/byID/5/moderation/manage", "deleteAccount()", "<p>hi</p>", "kn-pb-solvedby")
+		uitest.Contains(t, got, "managerUserForm", "/user/byID/5/moderation/manage", "/user/byID/5/moderation/refreshPassword", "resetPassword()", "deleteAccount()", "<p>hi</p>", "kn-pb-solvedby")
 		uitest.NotContains(t, got, "/settings#bio")
 	})
 	t.Run("self gets the edit bio link, not the manage form", func(t *testing.T) {

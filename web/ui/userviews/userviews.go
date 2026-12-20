@@ -127,13 +127,18 @@ func manageUser(ctx context.Context, u *kilonova.UserFull) Node {
 				If(!u.Admin, ui.Button(ui.Danger, Attr("onclick", "deleteAccount()"), ui.T(ctx, "deleteAccount"))),
 				ui.Button(ui.Danger, Attr("onclick", "pruneBio()"), ui.T(ctx, "purgeBio")),
 				ui.Button(ui.Danger, Attr("onclick", "deauthAll()"), ui.T(ctx, "deauthAll")),
+				ui.Button(ui.Danger, Attr("onclick", "resetPassword()"), ui.T(ctx, "user_manage.reset_password")),
+			),
+			// resetPassword writes the generated password here, for the admin to pass on.
+			P(ID("reset_password_output"), Class("hidden mt-2"),
+				ui.T(ctx, "user_manage.new_password"), Text(" "), Code(ID("reset_password_value"), Class("select-all")),
 			),
 		),
-		Script(Rawf(manageUserJS, u.ID, u.ID)),
+		Script(Rawf(manageUserJS, u.ID, u.ID, u.ID)),
 	}
 }
 
-// manageUserJS takes the user ID twice.
+// manageUserJS takes the user ID three times.
 const manageUserJS = `
 async function updateUserStatus(e) {
 	e.preventDefault()
@@ -158,6 +163,19 @@ async function deauthAll() {
 		return
 	}
 	bundled.apiToast(rez)
+}
+
+async function resetPassword() {
+	if(!(await bundled.confirm(bundled.getText("user_manage.reset_password_confirm")))) {
+		return
+	}
+	const rez = await bundled.postCall("/user/byID/%d/moderation/refreshPassword", {})
+	if(rez.status == "error") {
+		bundled.apiToast(rez)
+		return
+	}
+	document.getElementById("reset_password_value").textContent = rez.data
+	document.getElementById("reset_password_output").classList.remove("hidden")
 }
 
 document.getElementById("managerUserForm").addEventListener("submit", updateUserStatus);
