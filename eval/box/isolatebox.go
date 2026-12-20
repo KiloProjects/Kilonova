@@ -65,6 +65,7 @@ func (b *IsolateBox) buildRunFlags(ctx context.Context, c *eval.RunConfig, metaF
 		}
 		res = append(res, toAdd)
 	}
+	res = append(res, deviceBindFlags()...)
 
 	if c.InheritEnv {
 		res = append(res, "--full-env")
