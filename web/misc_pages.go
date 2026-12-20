@@ -1,11 +1,17 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
@@ -15,17 +21,44 @@ import (
 	"github.com/gorilla/schema"
 )
 
+// legalOverride renders <data dir>/legal/<name>.md, the instance's own version of a
+// legal page, if the file exists. Kilonova's texts name kilonova.ro as the operator,
+// so another instance replaces them with its own.
+func (rt *Web) legalOverride(ctx context.Context, name string) (string, bool) {
+	src, err := os.ReadFile(filepath.Join(config.Common.DataDir, "legal", name+".md"))
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			slog.WarnContext(ctx, "Could not read legal page override", slog.String("page", name), slog.Any("err", err))
+		}
+		return "", false
+	}
+	out, err := rt.base.RenderMarkdown(src, nil)
+	if err != nil {
+		slog.WarnContext(ctx, "Could not render legal page override", slog.String("page", name), slog.Any("err", err))
+		return "", false
+	}
+	return string(out), true
+}
+
 func (rt *Web) privacyPolicy(w http.ResponseWriter, r *http.Request) {
+	content := static.PrivacyPolicy(r.Context(), rt.base.HostURL().JoinPath("").String())
+	if html, ok := rt.legalOverride(r.Context(), "privacy"); ok {
+		content = static.Custom(r.Context(), html)
+	}
 	rt.runLayout(w, r, &LayoutParams{
 		Title:   kilonova.GetText(util.Language(r), "privacyPolicy"),
-		Content: static.PrivacyPolicy(r.Context(), rt.base.HostURL().JoinPath("").String()),
+		Content: content,
 	})
 }
 
 func (rt *Web) termsOfService(w http.ResponseWriter, r *http.Request) {
+	content := static.TermsOfService(r.Context())
+	if html, ok := rt.legalOverride(r.Context(), "terms"); ok {
+		content = static.Custom(r.Context(), html)
+	}
 	rt.runLayout(w, r, &LayoutParams{
 		Title:   kilonova.GetText(util.Language(r), "termsOfService"),
-		Content: static.TermsOfService(r.Context()),
+		Content: content,
 	})
 }
 

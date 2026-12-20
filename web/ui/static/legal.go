@@ -16,6 +16,11 @@ func PrivacyPolicy(_ context.Context, hostURL string) Node {
 	}
 }
 
+// Custom is a legal page an instance supplies itself, as rendered markdown.
+func Custom(_ context.Context, renderedHTML string) Node {
+	return ui.Panel(Class("reset-list statement-content enhance-tables"), Raw(renderedHTML))
+}
+
 // TermsOfService is the static terms of service page.
 func TermsOfService(_ context.Context) Node {
 	return Group{

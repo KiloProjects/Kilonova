@@ -87,6 +87,13 @@ These were editable from the admin page before v26.09 but only took effect after
 
 Runtime flags live in the `flags` table of the platform database, one row per flag. They are loaded after migrations run and before the first request is served; an admin edit writes exactly that one row.
 
+## Legal pages
+
+`/termsOfService` and `/privacyPolicy` show kilonova.ro's own texts, which name
+kilonova.ro as the operator. Another instance supplies its own as markdown in
+`$KN_DATA_DIR/legal/terms.md` and `$KN_DATA_DIR/legal/privacy.md`; a file that
+exists replaces the built-in page, and is read on every request.
+
 ## Moved to the flag store
 
 | Flag | Default | Replaces |
