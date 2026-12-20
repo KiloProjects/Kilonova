@@ -73,7 +73,7 @@ func (rt *Web) externalResources() http.HandlerFunc {
 func (rt *Web) externalResource() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rt.runLayout(w, r, &LayoutParams{
-			Title:   util.ExternalResource(r).Name + " | Kilonova",
+			Title:   util.ExternalResource(r).Name + " | " + flags.NavbarBranding.Get(r.Context()),
 			Content: resources.TODO(r.Context()),
 		})
 	}

@@ -113,8 +113,7 @@ func (rt *Web) index() http.HandlerFunc {
 		}
 
 		p := home.Params{
-			Version: kilonova.Version,
-			Authed:  u != nil,
+			Authed: u != nil,
 
 			ContestSidebar: flags.SidebarContests.Get(r.Context()),
 			MainPageLogin:  flags.MainPageLogin.Get(r.Context()),
@@ -162,7 +161,7 @@ func (rt *Web) index() http.HandlerFunc {
 			}
 		}
 
-		rt.runLayout(w, r, &LayoutParams{Title: "Kilonova", Content: home.Index(r.Context(), p)})
+		rt.runLayout(w, r, &LayoutParams{Title: flags.NavbarBranding.Get(r.Context()), Content: home.Index(r.Context(), p)})
 	}
 }
 

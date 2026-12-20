@@ -45,7 +45,7 @@ func (rt *Web) statusPage(w http.ResponseWriter, r *http.Request, statusCode int
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(statusCode)
 	rt.runLayout(w, r, &LayoutParams{
-		Title:       fmt.Sprintf("Error %d | Kilonova", statusCode),
+		Title:       fmt.Sprintf("Error %d | %s", statusCode, flags.NavbarBranding.Get(r.Context())),
 		Description: errMessage,
 		Head:        ui.NoRobots(),
 		Content:     statuscode.View(r.Context(), statusCode, errMessage),

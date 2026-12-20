@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -162,7 +163,7 @@ func (rt *Web) blogPost() http.HandlerFunc {
 		}
 
 		rt.runLayout(w, r, &LayoutParams{
-			Title: post.Title + " | Kilonova",
+			Title: post.Title + " | " + flags.NavbarBranding.Get(r.Context()),
 			Content: blog.View(r.Context(), blog.ViewParams{
 				Topbar: rt.postTopbar(r, "view"),
 

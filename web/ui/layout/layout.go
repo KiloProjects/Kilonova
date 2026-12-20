@@ -4,6 +4,7 @@ package layout
 import (
 	"context"
 	"encoding/json"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"io"
 	"time"
 
@@ -40,7 +41,7 @@ type Props struct {
 func View(ctx context.Context, p Props) Node {
 	renderStart := time.Now()
 	if p.Title == "" {
-		p.Title = "Kilonova"
+		p.Title = flags.NavbarBranding.Get(ctx)
 	}
 	if p.Description == "" {
 		p.Description = "Modern competitive programming platform"
@@ -81,8 +82,8 @@ func headTags(ctx context.Context, p Props) Node {
 		Link(Rel("manifest"), Href("/static/favicons/site.webmanifest?v=4")),
 		Link(Rel("mask-icon"), Href("/static/favicons/safari-pinned-tab.svg?v=4"), Attr("color", "#5bbad5")),
 		Link(Rel("shortcut icon"), Href("/static/favicons/favicon.ico")),
-		Meta(Name("apple-mobile-web-app-title"), Content("Kilonova")),
-		Meta(Name("application-name"), Content("Kilonova")),
+		Meta(Name("apple-mobile-web-app-title"), Content(flags.NavbarBranding.Get(ctx))),
+		Meta(Name("application-name"), Content(flags.NavbarBranding.Get(ctx))),
 		Meta(Name("msapplication-TileColor"), Content("#da532c")),
 		Meta(Name("msapplication-config"), Content("/static/favicons/browserconfig.xml?v=4")),
 		Meta(Name("theme-color"), Content("#ffffff")),
@@ -90,7 +91,7 @@ func headTags(ctx context.Context, p Props) Node {
 		Meta(Attr("property", "og:type"), Content("website")),
 		Meta(Attr("property", "og:description"), Content(p.Description)),
 		Meta(Attr("property", "og:locale"), Content("ro_RO")),
-		Meta(Attr("property", "og:site_name"), Content("Kilonova")),
+		Meta(Attr("property", "og:site_name"), Content(flags.NavbarBranding.Get(ctx))),
 		Meta(Attr("property", "og:image"), Content("/static/ogimage.jpeg")),
 
 		jsonScript("server_time", time.Now().Format(time.RFC3339Nano)),

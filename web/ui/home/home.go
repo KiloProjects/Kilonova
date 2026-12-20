@@ -4,6 +4,7 @@ package home
 import (
 	"context"
 	"fmt"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"net/url"
 	"time"
 
@@ -21,8 +22,7 @@ import (
 // Params holds everything the front page shows; the handler loads it and reads the flags.
 // Fields named *HTML are trusted, rendered markdown keyed by translation key in MD.
 type Params struct {
-	Version string
-	Authed  bool
+	Authed bool
 
 	AnnouncementHTML string // rendered custom announcement; empty uses the default translation
 	ShowAnnouncement bool
@@ -71,7 +71,7 @@ func Index(ctx context.Context, p Params) Node {
 	md := func(key string) Node { return Raw(p.MD[key]) }
 	return Group{
 		ui.Panel(
-			H1(Text("Kilonova "+p.Version)),
+			H1(Text(flags.NavbarBranding.Get(ctx))),
 			If(p.ShowAnnouncement, P(Class("text-muted mb-1"),
 				If(p.AnnouncementHTML == "", ui.TRaw(ctx, "announcement")),
 				Raw(p.AnnouncementHTML),
