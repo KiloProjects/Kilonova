@@ -25,6 +25,11 @@ func View(ctx context.Context, viewAllSubs bool, reqPath string) Node {
 			Div(Class("flex items-center justify-between px-4 py-3 md:p-0"),
 				Div(Class("inline-block"),
 					A(Class("roboto h-8 black-anchor"), Href("/"), Text(flags.NavbarBranding.Get(ctx))),
+					// An instance under its own name says what it runs on, so it is not taken for kilonova.ro.
+					If(flags.NavbarBranding.Get(ctx) != "Kilonova",
+						A(Class("ml-2 text-sm text-fg-muted hover:underline"), Href("https://kilonova.ro"), Target("_blank"), Rel("noopener noreferrer"),
+							Text("powered by Kilonova")),
+					),
 				),
 				Div(Class("md:hidden inline-block"),
 					A(ID("theme_button_mobile"), Class(mobileButtonClass), Href("#"), themeIcon(ctx)), Text(" "),
