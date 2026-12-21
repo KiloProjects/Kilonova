@@ -17,14 +17,25 @@ func (s *BaseAPI) Language(name string) language.Lang {
 		return language.AI()
 	}
 	if s.langMgr == nil {
-		for langName, lang := range language.Langs {
-			if langName == name {
-				return lang.Lang()
-			}
-		}
+		return s.AnyLanguage(name)
 	}
 
 	return s.langMgr.Language(name)
+}
+
+// graderLangs is the grader's language inventory, or the compiled-in one while
+// no grader is connected (not yet, never, or KN_EVAL_MODE=off).
+func (s *BaseAPI) graderLangs() map[string]language.GraderLang {
+	if s.langMgr != nil {
+		return s.langMgr.Languages()
+	}
+	langs := make(map[string]language.GraderLang)
+	for _, lang := range language.Langs {
+		if !lang.Disabled() {
+			langs[lang.GraderLang().InternalName()] = lang.GraderLang()
+		}
+	}
+	return langs
 }
 
 // AnyLanguage returns nil if the language was not found
@@ -65,7 +76,7 @@ func (s *BaseAPI) LanguageFromFilename(filename string) string {
 
 func (s *BaseAPI) LanguageFromMOSS(ctx context.Context, mossLang string) language.Lang {
 	var lang language.Lang
-	for _, elang := range s.langMgr.Languages() {
+	for _, elang := range s.graderLangs() {
 		if elang.MOSSName() == mossLang && (lang == nil || lang.InternalName() < elang.InternalName()) {
 			lang = elang
 		}
@@ -85,7 +96,7 @@ type GraderLanguage struct {
 
 // TODO: Refactor
 func (s *BaseAPI) GraderLanguages(ctx context.Context) []*GraderLanguage {
-	versions := s.langMgr.LanguageVersions(ctx)
+	versions := s.LanguageVersions(ctx)
 	langs := make([]*GraderLanguage, 0, len(versions))
 	for name := range s.EnabledLanguages() {
 		if _, ok := versions[name]; !ok {
@@ -95,7 +106,7 @@ func (s *BaseAPI) GraderLanguages(ctx context.Context) []*GraderLanguage {
 	for langName, version := range versions {
 		name, cmd := langName, "-"
 
-		if lang := s.langMgr.Language(langName); lang != nil {
+		if lang := s.graderLangs()[langName]; lang != nil {
 			name = lang.PrintableName()
 			cmds := lang.CompileCommand([]string{lang.DefaultFilename()})
 			if !lang.Compiled() {
@@ -118,20 +129,8 @@ func (s *BaseAPI) GraderLanguages(ctx context.Context) []*GraderLanguage {
 }
 
 func (s *BaseAPI) EnabledLanguages() map[string]string {
-	if s.langMgr == nil {
-		langs := make(map[string]string)
-		for _, lang := range language.Langs {
-			if lang.Disabled() {
-				continue
-			}
-
-			langs[lang.GraderLang().InternalName()] = lang.GraderLang().PrintableName()
-		}
-		return langs
-	}
-
 	langs := make(map[string]string)
-	for _, lang := range s.langMgr.Languages() {
+	for _, lang := range s.graderLangs() {
 		langs[lang.InternalName()] = lang.PrintableName()
 	}
 	return langs

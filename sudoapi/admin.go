@@ -486,6 +486,9 @@ func (s *BaseAPI) refreshHotProblemsJob(ctx context.Context, interval time.Durat
 }
 
 func (s *BaseAPI) LanguageVersions(ctx context.Context) map[string]string {
+	if s.langMgr == nil {
+		return map[string]string{} // no grader connected; callers add to the map
+	}
 	return s.langMgr.LanguageVersions(ctx)
 }
 

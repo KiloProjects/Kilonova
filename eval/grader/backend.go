@@ -110,11 +110,36 @@ func newRemoteBackend(ctx context.Context, conf config.EvalConf) (*Backend, erro
 	}
 
 	client := scheduler.NewGraderClient(&http.Client{Transport: transport}, rc.Endpoint, rc.Token)
-	langs, err := scheduler.NewRemoteLanguageManager(ctx, client, graderLogger)
+	// The grader may be down or mid-deploy when the platform starts. Nothing is
+	// evaluated without its language inventory, so keep asking until it answers.
+	var langs eval.LanguageManager
+	err = retry(ctx, time.Second, time.Minute, func() (err error) {
+		langs, err = scheduler.NewRemoteLanguageManager(ctx, client, graderLogger)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("couldn't fetch remote language inventory: %w", err)
 	}
 
 	slog.InfoContext(ctx, "Running remote grader", slog.String("endpoint", rc.Endpoint))
 	return &Backend{sched: client, scratch: remoteScratch, langs: langs}, nil
+}
+
+// retry calls try until it succeeds or ctx ends. It waits first after the first
+// failure and twice as long after each further one, up to limit.
+func retry(ctx context.Context, first, limit time.Duration, try func() error) error {
+	for delay := first; ; delay = min(2*delay, limit) {
+		err := try()
+		if err == nil {
+			return nil
+		}
+		// The text, not the error under "err": the platform's logger drops records
+		// whose err is a network error, and this one must be seen.
+		slog.WarnContext(ctx, "Grader is not reachable, retrying", slog.String("reason", err.Error()), slog.Duration("retry_in", delay))
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+	}
 }

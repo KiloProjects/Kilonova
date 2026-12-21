@@ -51,9 +51,10 @@ func envFlags() []cli.Flag {
 		&cli.StringFlag{Name: "smtp-host", Usage: "SMTP host:port; empty disables mail", Sources: cli.EnvVars("KN_SMTP_HOST"), Destination: &config.Email.Host},
 		&cli.StringFlag{Name: "smtp-username", Sources: cli.EnvVars("KN_SMTP_USERNAME"), Destination: &config.Email.Username},
 		&cli.StringFlag{Name: "smtp-password", Sources: cli.EnvVars("KN_SMTP_PASSWORD"), Destination: &config.Email.Password},
+		&cli.StringFlag{Name: "mail-dir", Usage: "Write every email as an .eml file in this directory instead of sending it (development); wins over SMTP", Sources: cli.EnvVars("KN_MAIL_DIR"), Destination: &config.Email.Dir},
 		&cli.StringFlag{Name: "smtp-from", Usage: "From address; defaults to the username", Sources: cli.EnvVars("KN_SMTP_FROM"), Destination: &config.Email.SendAs},
 
-		&cli.StringFlag{Name: "eval-mode", Usage: "Grader mode: local (in-process sandbox) or remote (kn grader-serve)", Value: "local", Sources: cli.EnvVars("KN_EVAL_MODE"), Destination: &config.Eval.Mode},
+		&cli.StringFlag{Name: "eval-mode", Usage: "Grader mode: local (in-process sandbox), remote (kn grader-serve) or off (this process grades nothing: for a second platform on a database that another one grades)", Value: "local", Sources: cli.EnvVars("KN_EVAL_MODE"), Destination: &config.Eval.Mode},
 		&cli.StringFlag{Name: "eval-remote-endpoint", Usage: "Remote grader base URL, e.g. https://grader:9000", Sources: cli.EnvVars("KN_EVAL_REMOTE_ENDPOINT"), Destination: &config.Eval.Remote.Endpoint},
 		&cli.StringFlag{Name: "eval-remote-token", Usage: "Bearer token registered on the remote grader", Sources: cli.EnvVars("KN_EVAL_REMOTE_TOKEN"), Destination: &config.Eval.Remote.Token},
 
@@ -77,8 +78,8 @@ func main() {
 	cmd := &cli.Command{
 		Flags: envFlags(),
 		Before: func(ctx context.Context, command *cli.Command) (context.Context, error) {
-			if m := config.Eval.Mode; m != "local" && m != "remote" {
-				return nil, fmt.Errorf("KN_EVAL_MODE must be local or remote, got %q", m)
+			if m := config.Eval.Mode; m != "local" && m != "remote" && m != "off" {
+				return nil, fmt.Errorf("KN_EVAL_MODE must be local, remote or off, got %q", m)
 			}
 			kilonova.SetDebugMode(debugMode)
 			config.SetLogToFile(logToFile)
@@ -112,6 +113,7 @@ func main() {
 			contestUtilsRemote,
 			graderServe,
 			impersonateToken,
+			flagCmd,
 		},
 	}
 

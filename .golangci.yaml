@@ -21,10 +21,6 @@ linters:
       checks:
         - all
         - -QF1001
-      dot-import-whitelist:
-        - "maragu.dev/gomponents"
-        - "maragu.dev/gomponents/components"
-        - "maragu.dev/gomponents/html"
     gocritic:
       disabled-checks:
         - commentFormatting
@@ -40,6 +36,12 @@ linters:
       - third_party$
       - builtin$
       - examples$
+    rules:
+      # Dot imports (ST1001) are for gomponents views only: allowed under web/ui, reported everywhere else.
+      - path: ^web/ui/
+        linters:
+          - staticcheck
+        text: "ST1001"
 formatters:
   exclusions:
     generated: lax

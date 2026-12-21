@@ -68,27 +68,33 @@ func Kilonova(ctx context.Context) error {
 	defer base.Close()
 
 	// Initialize components
-	graderHandler, err := grader.NewHandler(base)
-	if err != nil {
-		slog.ErrorContext(ctx, "Could not initialize grader", slog.Any("err", err))
-		return err
-	}
-	defer graderHandler.Close(context.WithoutCancel(ctx))
-
-	go func() {
-		backend, err := grader.NewBackend(ctx, config.Eval, config.Common.ScratchDir())
+	if config.Eval.Mode == "off" {
+		// Another platform on this database grades, so this one must not take
+		// submissions from it, nor reset the ones it is working on.
+		slog.WarnContext(ctx, "KN_EVAL_MODE=off: this process does not grade submissions")
+	} else {
+		graderHandler, err := grader.NewHandler(base)
 		if err != nil {
-			slog.ErrorContext(ctx, "Could not start grader", slog.Any("err", err))
-			return
+			slog.ErrorContext(ctx, "Could not initialize grader", slog.Any("err", err))
+			return err
 		}
-		defer backend.Close(context.WithoutCancel(ctx))
-		if err := graderHandler.Start(ctx, backend); err != nil {
-			slog.ErrorContext(ctx, "Could not start grader", slog.Any("err", err))
-		}
-	}()
+		defer graderHandler.Close(context.WithoutCancel(ctx))
 
-	if err := base.ResetWaitingSubmissions(ctx); err != nil {
-		slog.WarnContext(ctx, "Couldn't reset initial working submissions", slog.Any("err", err))
+		go func() {
+			backend, err := grader.NewBackend(ctx, config.Eval, config.Common.ScratchDir())
+			if err != nil {
+				slog.ErrorContext(ctx, "Could not start grader", slog.Any("err", err))
+				return
+			}
+			defer backend.Close(context.WithoutCancel(ctx))
+			if err := graderHandler.Start(ctx, backend); err != nil {
+				slog.ErrorContext(ctx, "Could not start grader", slog.Any("err", err))
+			}
+		}()
+
+		if err := base.ResetWaitingSubmissions(ctx); err != nil {
+			slog.WarnContext(ctx, "Couldn't reset initial working submissions", slog.Any("err", err))
+		}
 	}
 
 	// Optional integrations are built here, at the composition root, and

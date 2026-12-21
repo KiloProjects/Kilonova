@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -41,6 +42,8 @@ type flag[T any] struct {
 // flagDef is the type-erased view of a definition the registry needs.
 type flagDef interface {
 	decode(raw json.RawMessage) (any, error)
+	defaultVal() any
+	HumanName() string
 	Secret() bool
 }
 
@@ -144,6 +147,8 @@ func (fs *Flagset) set(ctx context.Context, name string, val any) error {
 	}
 	return nil
 }
+
+func (f *flag[T]) defaultVal() any { return f.def }
 
 func (f *flag[T]) decode(raw json.RawMessage) (any, error) {
 	var v T
@@ -280,6 +285,28 @@ func (fs *Flagset) InitializeFlags(ctx context.Context, store FlagStore) error {
 	return nil
 }
 
+// Reload replaces the values with what the store holds now, so a change another
+// process made there (`kn flag set`, a second platform) applies without a restart.
+// A value that was set here but failed to persist is dropped: the store wins.
+func (fs *Flagset) Reload(ctx context.Context) error {
+	fs.mu.RLock()
+	store := fs.store
+	fs.mu.RUnlock()
+	if store == nil {
+		return errors.New("no flag store attached")
+	}
+	stored, err := store.GetFlags(ctx)
+	if err != nil {
+		return err
+	}
+	vals := registry.decode(ctx, stored)
+
+	fs.mu.Lock()
+	fs.vals = vals
+	fs.mu.Unlock()
+	return nil
+}
+
 // Export encodes the flags explicitly set on this instance (stored or edited), keyed
 // by name. Flags still at their compiled-in default are left out, so an instance
 // importing the result keeps following its own defaults. Secret flags are only
@@ -302,6 +329,37 @@ func (fs *Flagset) Export(includeSecrets bool) (map[string]json.RawMessage, erro
 		out[name] = data
 	}
 	return out, nil
+}
+
+// FlagInfo describes one flag without its Go type, for listings.
+type FlagInfo struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Default     json.RawMessage `json:"default"`
+	Value       json.RawMessage `json:"value"`
+	Secret      bool            `json:"secret"`
+}
+
+// Info describes every registered flag with its value on this instance, sorted by name.
+func (fs *Flagset) Info() []FlagInfo {
+	fs.mu.RLock()
+	vals := maps.Clone(fs.vals)
+	fs.mu.RUnlock()
+
+	names := registry.Names()
+	infos := make([]FlagInfo, 0, len(names))
+	for _, name := range names {
+		def, _ := registry.def(name)
+		val, ok := vals[name]
+		if !ok {
+			val = def.defaultVal()
+		}
+		// Flag values are plain data (booleans, numbers, strings, lists of them), which always encodes.
+		defJSON, _ := json.Marshal(def.defaultVal())
+		valJSON, _ := json.Marshal(val)
+		infos = append(infos, FlagInfo{Name: name, Description: def.HumanName(), Default: defJSON, Value: valJSON, Secret: def.Secret()})
+	}
+	return infos
 }
 
 // ImportResult reports what Import did with each key it was given.

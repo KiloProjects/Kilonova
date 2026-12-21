@@ -9,6 +9,8 @@ node_modules
 
 /kn
 knnnn
+# scripts/dev.sh: binary, logs, mail
+/.dev/
 
 _translations.json
 

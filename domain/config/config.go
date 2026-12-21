@@ -55,6 +55,10 @@ type EmailConf struct {
 	Username string
 	Password string
 	SendAs   string
+
+	// Dir, when set, wins over SMTP: every message is written there as an .eml
+	// file and nothing is sent. For development and tests.
+	Dir string
 }
 
 // Enabled reports whether a mailer should be constructed at all.

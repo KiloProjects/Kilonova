@@ -177,3 +177,38 @@ func TestGetFlagWrongType(t *testing.T) {
 	require.False(t, ok)
 	require.Nil(t, f, "a miss must be a nil interface, not a typed nil")
 }
+
+func TestInfo(t *testing.T) {
+	set := GenFlag("test.info.set", 1, "set flag")
+	GenFlag("test.info.default", []string{"a"}, "default flag")
+	GenSecretFlag("test.info.secret", "", "secret flag")
+	fs := NewFlagset()
+	require.NoError(t, set.Update(WithFlagset(t.Context(), fs), 5))
+
+	got := map[string]FlagInfo{}
+	for _, info := range fs.Info() {
+		got[info.Name] = info
+	}
+	require.Equal(t, FlagInfo{Name: "test.info.set", Description: "set flag", Default: json.RawMessage("1"), Value: json.RawMessage("5")}, got["test.info.set"])
+	require.JSONEq(t, `["a"]`, string(got["test.info.default"].Value))
+	require.True(t, got["test.info.secret"].Secret)
+}
+
+func TestReload(t *testing.T) {
+	f := GenFlag("test.reload", 1, "reload flag")
+	store := newMemStore()
+	fs := NewFlagset()
+	require.Error(t, fs.Reload(t.Context()), "nothing to reload from before a store is attached")
+	require.NoError(t, fs.InitializeFlags(t.Context(), store))
+
+	// Another process writes to the store: nothing changes here until Reload.
+	store.data["test.reload"] = json.RawMessage("7")
+	require.Equal(t, 1, f.Of(fs))
+	require.NoError(t, fs.Reload(t.Context()))
+	require.Equal(t, 7, f.Of(fs))
+
+	// A row that is gone reads as the default again.
+	delete(store.data, "test.reload")
+	require.NoError(t, fs.Reload(t.Context()))
+	require.Equal(t, 1, f.Of(fs))
+}

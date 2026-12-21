@@ -32,7 +32,7 @@ type flagUpdateResult struct {
 	Errors []string `json:"errors"`
 }
 
-// registerFlagOps adds the flag update, export and import operations. They read the
+// registerFlagOps adds the flag update, reload, export and import operations. They read the
 // instance's flagset from the request context, so callers must sit behind the
 // instance middleware; access control is the router's job (MustBeAdminV2).
 func registerFlagOps(api huma.API) {
@@ -43,6 +43,14 @@ func registerFlagOps(api huma.API) {
 		Summary:     "Update runtime flags",
 		Security:    []map[string][]string{},
 	}, updateFlags)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "reload-flags",
+		Method:      "POST",
+		Path:        "/flags/reload",
+		Summary:     "Read the flags again from the database, picking up changes made outside this process",
+		Security:    []map[string][]string{},
+	}, reloadFlags)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "export-flags",
@@ -97,6 +105,17 @@ func updateFlagMap[T any](ctx context.Context, vals map[string]T, res *flagUpdat
 		}
 		res.Updated = append(res.Updated, name)
 	}
+}
+
+func reloadFlags(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	fs, err := flagsetOrError(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := fs.Reload(ctx); err != nil {
+		return nil, huma.Error500InternalServerError("couldn't reload flags", err)
+	}
+	return nil, nil
 }
 
 func exportFlags(ctx context.Context, args *struct {

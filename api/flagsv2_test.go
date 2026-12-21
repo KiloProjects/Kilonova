@@ -138,3 +138,17 @@ func TestExportImportRoundTrip(t *testing.T) {
 	branding, _ := config.GetFlag[string]("frontend.navbar.branding")
 	require.Equal(t, "Copied", branding.Of(fs))
 }
+
+func TestReloadFlags(t *testing.T) {
+	api, fs, store := newFlagAPI(t)
+	branding, ok := config.GetFlag[string]("frontend.navbar.branding")
+	require.True(t, ok)
+
+	// Written behind the platform's back, as `kn flag set` does.
+	store.data["frontend.navbar.branding"] = json.RawMessage(`"Reloaded"`)
+	require.NotEqual(t, "Reloaded", branding.Of(fs))
+
+	resp := api.Post("/flags/reload")
+	require.Equal(t, http.StatusNoContent, resp.Code, resp.Body.String())
+	require.Equal(t, "Reloaded", branding.Of(fs))
+}

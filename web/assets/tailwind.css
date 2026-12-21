@@ -7,7 +7,10 @@
 /* tokens:start */
 /* Every colour of the site is one of these tokens. Components and views name a
    token, never a palette colour, and the mode is carried by the token: `.dark`
-   on <html>, or on any element, switches the values. /admin/ui shows them all. */
+   on <html>, or on any element, switches the values. /admin/ui shows them all.
+   Shades (hover, alert tints) are not tokens: each is derived where it is used,
+   with color-mix(in oklab, ...), so a token overridden on an element also
+   changes its shades below that element. */
 :root {
 	/* A theme can be these two numbers, set on <html>: the tint of the grays and
 	   the hue of the primary and link colours. */

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -36,11 +37,14 @@ func initBase(ctx context.Context) (context.Context, *sudoapi.BaseAPI, error) {
 
 	// A nil mailer means mail is not configured.
 	var mailer kilonova.Mailer
-	if config.Email.Enabled() {
+	switch {
+	case config.Email.Dir != "":
+		mailer, err = email.NewFileMailer(config.Email.Dir, cmp.Or(config.Email.SendAs, config.Email.Username))
+	case config.Email.Enabled():
 		mailer, err = email.NewMailer(config.Email.Host, config.Email.Username, config.Email.Password, config.Email.SendAs)
-		if err != nil {
-			slog.WarnContext(ctx, "Couldn't initialize mailer. Make sure you entered the correct information", slog.Any("err", err))
-		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "Couldn't initialize mailer. Make sure you entered the correct information", slog.Any("err", err))
 	}
 
 	pgxDB, err := postgres.NewDB(ctx, postgres.Config{

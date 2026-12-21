@@ -51,7 +51,8 @@ The process never reads or writes a configuration file: flags are stored in the 
 | `KN_SMTP_USERNAME` | | `email.username` | |
 | `KN_SMTP_PASSWORD` | | `email.password` | |
 | `KN_SMTP_FROM` | username | `email.sendAs` | |
-| `KN_EVAL_MODE` | `local` | `eval.mode` | `local` or `remote` |
+| `KN_MAIL_DIR` | *(empty)* | | development: write each email as an `.eml` file in this directory instead of sending it; wins over SMTP |
+| `KN_EVAL_MODE` | `local` | `eval.mode` | `local`, `remote`, or `off` (grade nothing: for a second platform on a database that another one grades) |
 | `KN_EVAL_REMOTE_ENDPOINT` | | `eval.remote.endpoint` | required in remote mode, e.g. `https://grader:9000` |
 | `KN_EVAL_REMOTE_TOKEN` | | `eval.remote.token` | required in remote mode |
 
