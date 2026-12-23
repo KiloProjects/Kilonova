@@ -83,9 +83,10 @@ func CompileTask(ctx context.Context, mgr eval.BoxScheduler, req *CompileRequest
 
 		// Run config
 		RunConfig: &eval.RunConfig{
-			EnvToSet:    req.Lang.BuildEnv(),
-			InheritEnv:  true,
-			Directories: req.Lang.Mounts(),
+			// Never the whole environment: it holds secrets, and some languages can read it while compiling.
+			EnvToInherit: []string{"PATH"},
+			EnvToSet:     req.Lang.BuildEnv(),
+			Directories:  req.Lang.Mounts(),
 
 			TimeLimit:     20,          // 20 seconds
 			WallTimeLimit: 30,          // 30 seconds
@@ -94,7 +95,7 @@ func CompileTask(ctx context.Context, mgr eval.BoxScheduler, req *CompileRequest
 			StderrToStdout: true,
 			OutputPath:     outputPath,
 
-			EnableInternet: true,
+			AllowINode: req.Lang.InternalName() == "golang", // go build locks its cache
 		},
 	}
 

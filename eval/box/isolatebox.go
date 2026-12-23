@@ -83,6 +83,11 @@ func (b *IsolateBox) buildRunFlags(ctx context.Context, c *eval.RunConfig, metaF
 		res = append(res, "--share-net")
 	}
 
+	if c.AllowINode {
+		// Each set bit is a restriction. Keep all of them except i-node operations (4).
+		res = append(res, "--syscalls="+strconv.Itoa(0xffff&^4))
+	}
+
 	if c.TimeLimit != 0 {
 		res = append(res, "--time="+strconv.FormatFloat(c.TimeLimit, 'f', -1, 64))
 	}

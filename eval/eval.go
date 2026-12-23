@@ -93,6 +93,11 @@ type RunConfig struct {
 
 	EnableInternet bool
 
+	// AllowINode permits file locks (flock and the fcntl locks, leases and notifications).
+	// Isolate-specific: they are blocked by default, because sandboxes that can open
+	// the same file could use them to pass data to each other.
+	AllowINode bool
+
 	Directories []language.Directory
 }
 
