@@ -18,7 +18,8 @@ var _ eval.Sandbox = &StupidSandbox{}
 
 // StupidSandbox can be used for testing.
 // NOTE: should not be used in a proper environment. It has no proper memory limit
-// And time limits are based on manually killing the program
+// And time limits are based on manually killing the program.
+// RunConfig.FileSizeLimit is not enforced.
 type StupidSandbox struct {
 	mu    sync.Mutex
 	path  string

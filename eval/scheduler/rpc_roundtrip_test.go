@@ -82,7 +82,7 @@ func TestRunConfigJSONIsLossless(t *testing.T) {
 		RunConfig: &eval.RunConfig{
 			StderrToStdout: true,
 			InputPath:      "/box/in", OutputPath: "/box/out", StderrPath: "/box/err",
-			MemoryLimit: 131072, TimeLimit: 2.0, WallTimeLimit: 5.0,
+			MemoryLimit: 131072, FileSizeLimit: 64, TimeLimit: 2.0, WallTimeLimit: 5.0,
 			InheritEnv: true, EnvToInherit: []string{"PATH"}, EnvToSet: map[string]string{"K": "V"},
 			EnableInternet: true, AllowINode: true,
 			Directories: []language.Directory{{In: "/a", Out: "/b", Opts: "rw", Removes: true, Verbatim: true}},

@@ -107,6 +107,10 @@ func (b *IsolateBox) buildRunFlags(ctx context.Context, c *eval.RunConfig, metaF
 		res = append(res, "--cg-mem="+strconv.FormatInt(b.memoryQuota, 10))
 	}
 
+	if c.FileSizeLimit != 0 {
+		res = append(res, "--fsize="+strconv.Itoa(c.FileSizeLimit))
+	}
+
 	if c.InputPath == "" {
 		c.InputPath = "/dev/null"
 	}

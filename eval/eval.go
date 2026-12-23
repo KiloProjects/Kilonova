@@ -84,6 +84,10 @@ type RunConfig struct {
 
 	MemoryLimit int
 
+	// FileSizeLimit is the largest size, in kilobytes, of each file the program
+	// writes, its output included. 0 means no limit.
+	FileSizeLimit int
+
 	TimeLimit     float64
 	WallTimeLimit float64
 
