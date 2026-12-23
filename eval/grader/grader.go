@@ -382,9 +382,6 @@ func (sh *submissionHandler) handleSubTest(ctx context.Context, checker checkers
 
 	// Hide fatal signals for ICPC submissions
 	if sh.sub.SubmissionType == kilonova.EvalTypeICPC {
-		if strings.Contains(output.Comments, "signal 9") {
-			output.Comments = "translate:memory_limit"
-		}
 		if strings.Contains(output.Comments, "Caught fatal signal") || strings.Contains(output.Comments, "Exited with error status") {
 			output.Comments = "translate:runtime_error"
 		}

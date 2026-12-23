@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 
 	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,6 +22,19 @@ func TestAllowINodeKeepsOtherRestrictions(t *testing.T) {
 	for _, flag := range b.buildRunFlags(t.Context(), &eval.RunConfig{}, "") {
 		require.NotContains(t, flag, "--syscalls")
 	}
+}
+
+// TestDeviceMounts: bind mounts need root, so a symlink to /dev/null stands in
+// for one. It too is a character device on another filesystem than its directory.
+func TestDeviceMounts(t *testing.T) {
+	dir := t.TempDir()
+	mounted := filepath.Join(dir, "null")
+	require.NoError(t, os.Symlink("/dev/null", mounted))
+	plain := filepath.Join(dir, "zero")
+	require.NoError(t, os.WriteFile(plain, nil, 0o600))
+
+	mounts := deviceMounts([]string{mounted, plain, filepath.Join(dir, "missing")})
+	require.Equal(t, []language.Directory{{In: mounted, Opts: "dev"}}, mounts)
 }
 
 // TestSandboxFileSizeLimit needs root and isolate. It runs in the grader image

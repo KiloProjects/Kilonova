@@ -12,12 +12,15 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/davecgh/go-spew/spew"
 )
 
@@ -40,13 +43,40 @@ type IsolateBox struct {
 	logger *slog.Logger
 }
 
+// sandboxDevices are bound one by one, because a recursive bind of /dev would
+// also expose mounts such as /dev/pts and /dev/mqueue to submissions.
+var sandboxDevices = []string{"/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom"}
+
+// deviceMounts returns a directory rule for each device that is a mount point of its own.
+// isolate binds /dev non-recursively, so in an unprivileged LXC container, where the
+// real nodes are mounted over mode-000 placeholder files, it would expose the placeholders.
+func deviceMounts(devices []string) (res []language.Directory) {
+	for _, dev := range devices {
+		node, err := os.Stat(dev)
+		if err != nil || node.Mode()&fs.ModeCharDevice == 0 {
+			continue
+		}
+		dir, err := os.Stat(path.Dir(dev))
+		if err != nil {
+			continue
+		}
+		nodeStat, ok1 := node.Sys().(*syscall.Stat_t)
+		dirStat, ok2 := dir.Sys().(*syscall.Stat_t)
+		// A bind mount from the same filesystem is missed, but LXC's nodes come from the host's /dev.
+		if ok1 && ok2 && nodeStat.Dev != dirStat.Dev {
+			res = append(res, language.Directory{In: dev, Opts: "dev"})
+		}
+	}
+	return res
+}
+
 // buildRunFlags compiles all flags into an array
 func (b *IsolateBox) buildRunFlags(ctx context.Context, c *eval.RunConfig, metaFilePath string) (res []string) {
 	res = append(res, "--box-id="+strconv.Itoa(b.boxID))
 
 	res = append(res, "--cg", "--processes")
 	// res = append(res, "--cg-timing")
-	for _, dir := range c.Directories {
+	for _, dir := range slices.Concat(c.Directories, deviceMounts(sandboxDevices)) {
 		if dir.Removes {
 			res = append(res, "--dir="+dir.In+"=")
 			continue

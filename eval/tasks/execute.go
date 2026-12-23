@@ -212,10 +212,15 @@ func ExecuteCommunication(ctx context.Context, mgr eval.BoxScheduler, memQuota i
 		return resp, nil
 	}
 	// spew.Dump(bResp.Stats, userStats)
-	userResp := parseResponse(ctx, mergeStats(true, userStats...), logger, strconv.Itoa(req.SubtestID))
+	userResp := parseResponse(ctx, mergeStats(userStats...), logger, strconv.Itoa(req.SubtestID))
 	mgrResp := parseResponse(ctx, bResp.Stats, logger, strconv.Itoa(req.SubtestID))
 	mgrResp.Time = userResp.Time
 	mgrResp.Memory = userResp.Memory
+	if mgrResp.Comments == "translate:memory_limit" {
+		// The contestant's program is not the one that ran out of memory.
+		slog.WarnContext(ctx, "Manager exceeded its memory limit", slog.Int("subtest_id", req.SubtestID), slog.Int("sub_id", req.SubID))
+		mgrResp.Comments = "translate:internal_error"
+	}
 
 	if userResp.Comments != "" {
 		return &CommunicationResponse{
@@ -253,10 +258,13 @@ func parseResponse(ctx context.Context, stats *eval.RunStats, logger *slog.Logge
 		} else {
 			resp.Comments = "translate:timeout"
 		}
-	case "RE":
-		resp.Comments = msg
-	case "SG":
-		resp.Comments = msg
+	case "RE", "SG":
+		// The OOM killer ends a program with signal 9: SG, or RE when a parent process reports it.
+		if stats.MemoryLimitExceeded {
+			resp.Comments = "translate:memory_limit"
+		} else {
+			resp.Comments = msg
+		}
 	case "XX":
 		resp.Comments = "Sandbox Error: " + msg
 		slog.WarnContext(ctx, "Sandbox error detected, check grader.log for more details", slog.Any("output_name", outputName))
@@ -275,7 +283,7 @@ func parseResponse(ctx context.Context, stats *eval.RunStats, logger *slog.Logge
 	return resp
 }
 
-func mergeStats(concurrent bool, stats ...*eval.RunStats) *eval.RunStats {
+func mergeStats(stats ...*eval.RunStats) *eval.RunStats {
 	var mergedStats eval.RunStats
 
 	for _, stat := range stats {
@@ -283,22 +291,20 @@ func mergeStats(concurrent bool, stats ...*eval.RunStats) *eval.RunStats {
 			slog.WarnContext(context.Background(), "nil stat encountered")
 			continue
 		}
-		if concurrent {
-			mergedStats.Memory += stat.Memory
-			mergedStats.Time = max(mergedStats.Time, stat.Time)
-		} else {
-			mergedStats.Memory = max(mergedStats.Memory, stat.Memory)
-			mergedStats.Time += stat.Time
-		}
+		// The processes run at the same time
+		mergedStats.Memory += stat.Memory
+		mergedStats.Time = max(mergedStats.Time, stat.Time)
 		// As in CMS, the first user process that failed decides the verdict and the
 		// manager's output is ignored. SIGINT and SIGPIPE are not failures of the
 		// process itself: the scheduler interrupts whoever is still running once the
 		// manager is done, and writing to a manager that already hung up raises SIGPIPE.
+		// Running out of memory is always a failure, whatever the status says.
 		runOver := stat.Status == "SG" && (stat.ExitSignal == int(syscall.SIGINT) || stat.ExitSignal == int(syscall.SIGPIPE))
-		if mergedStats.Status == "" && !runOver {
+		decided := mergedStats.Status != "" || mergedStats.MemoryLimitExceeded
+		if !decided && (stat.MemoryLimitExceeded || !runOver) {
 			mergedStats.Status, mergedStats.Message = stat.Status, stat.Message
+			mergedStats.MemoryLimitExceeded = stat.MemoryLimitExceeded
 		}
-		mergedStats.MemoryLimitExceeded = mergedStats.MemoryLimitExceeded || stat.MemoryLimitExceeded
 	}
 
 	return &mergedStats

@@ -52,6 +52,10 @@ The grader refuses to start rather than grade without limits: if the sandbox is
 unusable you get `secure sandbox (isolate) is unavailable; refusing to start`
 and a non-zero exit.
 
+In an unprivileged LXC container the device nodes are mounted over placeholder
+files one by one. The grader detects this and binds `/dev/null`, `zero`, `full`,
+`random` and `urandom` into each sandbox itself; there is nothing to configure.
+
 ### No systemd, no cg-keeper
 
 Upstream isolate ships `isolate-cg-keeper`, a daemon whose only job is to hold
