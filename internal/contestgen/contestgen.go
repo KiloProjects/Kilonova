@@ -148,7 +148,7 @@ func Run(ctx context.Context, cfg *Config, backend Backend, auditLog *slog.Logge
 				logErr("SendMail is set but no email specified for user, skipping..", slog.String("slug", team.Slug))
 				continue
 			}
-			team.Email = "email_" + team.Slug + "@kilonova.ro"
+			team.Email = sudoapi.PlaceholderEmail(team.Slug)
 		}
 
 		var bio strings.Builder

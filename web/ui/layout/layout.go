@@ -9,6 +9,7 @@ import (
 
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/footer"
 	. "maragu.dev/gomponents"
@@ -40,7 +41,7 @@ type Props struct {
 func View(ctx context.Context, p Props) Node {
 	renderStart := time.Now()
 	if p.Title == "" {
-		p.Title = "Kilonova"
+		p.Title = flags.NavbarBranding.Get(ctx)
 	}
 	if p.Description == "" {
 		p.Description = "Modern competitive programming platform"
@@ -78,11 +79,11 @@ func headTags(ctx context.Context, p Props) Node {
 		Link(Rel("apple-touch-icon"), Attr("sizes", "180x180"), Href("/static/favicons/favicon.ico")),
 		Link(Rel("icon"), Type("image/png"), Attr("sizes", "32x32"), Href("/static/favicons/favicon-32x32.png")),
 		Link(Rel("icon"), Type("image/png"), Attr("sizes", "16x16"), Href("/static/favicons/favicon-16x16.png")),
-		Link(Rel("manifest"), Href("/static/favicons/site.webmanifest?v=4")),
+		Link(Rel("manifest"), Href("/site.webmanifest")),
 		Link(Rel("mask-icon"), Href("/static/favicons/safari-pinned-tab.svg?v=4"), Attr("color", "#5bbad5")),
 		Link(Rel("shortcut icon"), Href("/static/favicons/favicon.ico")),
-		Meta(Name("apple-mobile-web-app-title"), Content("Kilonova")),
-		Meta(Name("application-name"), Content("Kilonova")),
+		Meta(Name("apple-mobile-web-app-title"), Content(flags.NavbarBranding.Get(ctx))),
+		Meta(Name("application-name"), Content(flags.NavbarBranding.Get(ctx))),
 		Meta(Name("msapplication-TileColor"), Content("#da532c")),
 		Meta(Name("msapplication-config"), Content("/static/favicons/browserconfig.xml?v=4")),
 		Meta(Name("theme-color"), Content("#ffffff")),
@@ -90,7 +91,7 @@ func headTags(ctx context.Context, p Props) Node {
 		Meta(Attr("property", "og:type"), Content("website")),
 		Meta(Attr("property", "og:description"), Content(p.Description)),
 		Meta(Attr("property", "og:locale"), Content("ro_RO")),
-		Meta(Attr("property", "og:site_name"), Content("Kilonova")),
+		Meta(Attr("property", "og:site_name"), Content(flags.NavbarBranding.Get(ctx))),
 		Meta(Attr("property", "og:image"), Content("/static/ogimage.jpeg")),
 
 		jsonScript("server_time", time.Now().Format(time.RFC3339Nano)),

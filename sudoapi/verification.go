@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
-	"github.com/KiloProjects/kilonova/sudoapi/flags"
 )
 
 // SendVerificationEmail updates the user metadata with an unverified email status and sends an email with the hard-coded template to the desired user.
@@ -58,7 +57,7 @@ func (s *BaseAPI) SendVerificationEmail(ctx context.Context, userID int, name, e
 		Name:     name,
 		URL:      s.hostURL.JoinPath("verify", vid).String(),
 		Host:     s.hostURL.String(),
-		Branding: flags.EmailBranding.Of(s.flagset),
+		Branding: s.emailBranding(),
 	}.message(email)
 	if err != nil {
 		slog.WarnContext(ctx, "Error rendering verification email", slog.Any("err", err))

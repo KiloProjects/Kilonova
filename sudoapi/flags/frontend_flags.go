@@ -3,6 +3,7 @@ package flags
 import (
 	"cmp"
 	"context"
+	"strings"
 
 	"github.com/KiloProjects/kilonova/domain/config"
 )
@@ -10,6 +11,11 @@ import (
 var (
 	CCDisclaimer    = config.GenFlag("frontend.footer.cc_disclaimer", true, "CC disclaimer in footer")
 	DiscordInviteID = config.GenFlag("frontend.footer.discord_id", "Qa6Ytgh", "Invite ID for Discord server")
+
+	SourceCodeURL = config.GenFlag("frontend.footer.source_url", "https://github.com/KiloProjects/kilonova", "Source code link in footer. An instance running a modified version must link its own source (AGPL-3.0, section 13)")
+	ContactEmail  = config.GenFlag("frontend.footer.contact_email", "admin@kilonova.ro", "Contact address in footer (empty hides the link)")
+	TermsURL      = config.GenFlag("frontend.legal.terms_url", "", "Page to redirect the terms of service to, such as a blog post (empty shows the ones of kilonova.ro)")
+	PrivacyURL    = config.GenFlag("frontend.legal.privacy_url", "", "Page to redirect the privacy policy to, such as a blog post (empty shows the one of kilonova.ro)")
 
 	AllSubsPage       = config.GenFlag("feature.frontend.all_subs_page", true, "Anyone can view all submissions")
 	ViewOtherProfiles = config.GenFlag("feature.frontend.view_other_profiles", true, "Allow anyone to view other profiles")
@@ -28,9 +34,9 @@ var (
 
 	ForceLogin = config.GenFlag("behavior.force_authed", false, "Force authentication when accessing website")
 
-	GoatCounterDomain = config.GenFlag("feature.analytics.goat_prefix", "https://goat.kilonova.ro", "URL prefix for GoatCounter analytics")
+	GoatCounterDomain = config.GenFlag("feature.analytics.goat_prefix", "", "URL prefix for GoatCounter analytics, such as https://goat.example.com (empty disables them)")
 
-	NavbarBranding = config.GenFlag("frontend.navbar.branding", "Kilonova", "Branding in navbar")
+	NavbarBranding = config.GenFlag("frontend.navbar.branding", "Kilonova", "Site name (navbar, page titles, front page, emails)")
 
 	FeedbackURL    = config.GenFlag("feature.frontend.feedback_url", "", "Feedback URL for main page")
 	QuickSearchBox = config.GenFlag("feature.frontend.quick_search", false, "Quick search box on main page")
@@ -77,6 +83,12 @@ var (
 	BannedHotProblems = config.GenFlag("frontend.banned_hot_problems", []int{}, "Problem IDs excluded from the hot problems list")
 	HiddenFlashes     = config.GenFlag("frontend.flashes.hidden", []string{}, "Flash announcements hidden on this instance (see /admin/flashes)")
 )
+
+// Renamed reports whether the instance runs under a name of its own.
+// A decorated "Kilonova" is still Kilonova.
+func Renamed(ctx context.Context) bool {
+	return !strings.Contains(strings.ToLower(NavbarBranding.Get(ctx)), "kilonova")
+}
 
 func DefaultLanguage(ctx context.Context) string {
 	return cmp.Or(DefaultLang.Get(ctx), "en")

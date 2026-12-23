@@ -40,7 +40,7 @@ func TestRun(t *testing.T) {
 		require.NoError(t, err)
 		files, _ := res.Files()
 		got := string(files["teamsOut.csv"])
-		want := "Team Name,Members,Contact Email,Username,Password\nEchipa Ștefan,\"Pop Ion, Ionescu Ana\",email_Echipa_Stefan@kilonova.ro,Echipa_Stefan,pw-Echipa_Stefan\n,\"Pop Ion, Ionescu Ana\",email_anon@kilonova.ro,anon,pw-anon\n"
+		want := "Team Name,Members,Contact Email,Username,Password\nEchipa Ștefan,\"Pop Ion, Ionescu Ana\",email_Echipa_Stefan@generated.invalid,Echipa_Stefan,pw-Echipa_Stefan\n,\"Pop Ion, Ionescu Ana\",email_anon@generated.invalid,anon,pw-anon\n"
 		require.Equal(t, want, got)
 	})
 }

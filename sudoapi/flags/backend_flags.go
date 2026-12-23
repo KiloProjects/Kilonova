@@ -8,7 +8,7 @@ var (
 	ImportantUpdatesWebhook = config.GenSecretFlag[string]("admin.important_webhook", "", "Webhook URL for audit log-level events")
 	VerboseUpdatesWebhook   = config.GenSecretFlag[string]("admin.verbose_webhook", "", "Webhook URL for verbose platform information")
 
-	EmailBranding = config.GenFlag("admin.mailer.branding", "Kilonova", "Branding to use at the end of emails")
+	EmailBranding = config.GenFlag("admin.mailer.branding", "", "Site name in emails, if different from the one on the site")
 
 	SignupEnabled = config.GenFlag("feature.platform.signup", true, "Manual signup")
 )

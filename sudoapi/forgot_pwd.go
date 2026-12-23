@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-
-	"github.com/KiloProjects/kilonova/sudoapi/flags"
 )
 
 // SendPasswordResetEmail sends a password reset email to the user.
@@ -29,7 +27,7 @@ func (s *BaseAPI) SendPasswordResetEmail(ctx context.Context, userID int, name, 
 		Name:     name,
 		URL:      s.hostURL.JoinPath("resetPassword", vid).String(),
 		Host:     s.hostURL.String(),
-		Branding: flags.EmailBranding.Of(s.flagset),
+		Branding: s.emailBranding(),
 	}.message(email)
 	if err != nil {
 		slog.ErrorContext(ctx, "Error rendering password request email", slog.Any("err", err))

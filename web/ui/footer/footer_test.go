@@ -25,6 +25,19 @@ func TestView(t *testing.T) {
 		require.NotContains(t, uitest.Render(t, View(ctx, 0, time.Now())), `href="/donate"`, "donate link shown while disabled")
 	})
 
+	t.Run("a renamed instance has its own links and still credits Kilonova", func(t *testing.T) {
+		ctx := config.WithFlagset(ctx, config.NewFlagset())
+		got := uitest.Render(t, View(ctx, 0, time.Now()))
+		uitest.Contains(t, got, "mailto:admin@kilonova.ro", "https://github.com/KiloProjects/kilonova", "Kilonova community", "Powered by Kilonova")
+
+		require.NoError(t, flags.NavbarBranding.Update(ctx, "Exemplu"))
+		require.NoError(t, flags.SourceCodeURL.Update(ctx, "https://example.com/fork"))
+		require.NoError(t, flags.ContactEmail.Update(ctx, ""))
+		got = uitest.Render(t, View(ctx, 0, time.Now()))
+		uitest.Contains(t, got, `href="https://example.com/fork"`, "Powered by Kilonova", `href="https://kilonova.ro"`)
+		uitest.NotContains(t, got, "mailto:", "Kilonova community")
+	})
+
 	t.Run("query count is admin-only", func(t *testing.T) {
 		got := uitest.Render(t, View(ctx, 0, time.Now()))
 		require.Contains(t, got, "<details", "timings missing")

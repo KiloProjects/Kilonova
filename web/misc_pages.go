@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,7 +16,35 @@ import (
 	"github.com/gorilla/schema"
 )
 
+func webManifest(w http.ResponseWriter, r *http.Request) {
+	type icon struct {
+		Src   string `json:"src"`
+		Sizes string `json:"sizes"`
+		Type  string `json:"type"`
+	}
+	name := flags.NavbarBranding.Get(r.Context())
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	if err := json.NewEncoder(w).Encode(map[string]any{
+		"name":       name,
+		"short_name": name,
+		"icons": []icon{
+			{"/static/favicons/android-chrome-192x192.png?v=4", "192x192", "image/png"},
+			{"/static/favicons/android-chrome-512x512.png?v=4", "512x512", "image/png"},
+		},
+		"theme_color":      "#ffffff",
+		"background_color": "#ffffff",
+		"display":          "standalone",
+	}); err != nil {
+		slog.WarnContext(r.Context(), "Couldn't write web manifest", slog.Any("err", err))
+	}
+}
+
 func (rt *Web) privacyPolicy(w http.ResponseWriter, r *http.Request) {
+	if url := flags.PrivacyURL.Get(r.Context()); url != "" {
+		http.Redirect(w, r, url, http.StatusFound)
+		return
+	}
 	rt.runLayout(w, r, &LayoutParams{
 		Title:   kilonova.GetText(util.Language(r), "privacyPolicy"),
 		Content: static.PrivacyPolicy(r.Context(), rt.base.HostURL().JoinPath("").String()),
@@ -23,6 +52,10 @@ func (rt *Web) privacyPolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Web) termsOfService(w http.ResponseWriter, r *http.Request) {
+	if url := flags.TermsURL.Get(r.Context()); url != "" {
+		http.Redirect(w, r, url, http.StatusFound)
+		return
+	}
 	rt.runLayout(w, r, &LayoutParams{
 		Title:   kilonova.GetText(util.Language(r), "termsOfService"),
 		Content: static.TermsOfService(r.Context()),
@@ -73,7 +106,7 @@ func (rt *Web) externalResources() http.HandlerFunc {
 func (rt *Web) externalResource() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rt.runLayout(w, r, &LayoutParams{
-			Title:   util.ExternalResource(r).Name + " | Kilonova",
+			Title:   util.ExternalResource(r).Name + " | " + flags.NavbarBranding.Get(r.Context()),
 			Content: resources.TODO(r.Context()),
 		})
 	}

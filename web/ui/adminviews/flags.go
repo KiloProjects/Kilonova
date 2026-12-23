@@ -171,8 +171,15 @@ var settingsGroups = []settingsGroup{
 		"feature.frontend.main_page_login",
 		"feature.frontend.quick_search",
 	}},
-	{"settings.group.navbar_footer", []string{
+	{"settings.group.identity", []string{
 		"frontend.navbar.branding",
+		"admin.mailer.branding",
+		"frontend.footer.contact_email",
+		"frontend.footer.source_url",
+		"frontend.legal.terms_url",
+		"frontend.legal.privacy_url",
+	}},
+	{"settings.group.navbar_footer", []string{
 		"feature.frontend.navbar.problems_btn",
 		"feature.frontend.navbar.contests_btn",
 		"feature.frontend.navbar.submissions_btn",
@@ -188,6 +195,10 @@ var settingsGroups = []settingsGroup{
 		"frontend.donation.stripe_button_id",
 		"frontend.donation.stripe_payment_link",
 		"frontend.donation.stripe_publishable_key",
+	}},
+	{"settings.group.accounts", []string{
+		"feature.platform.signup",
+		"feature.username_changes.enabled",
 	}},
 	{"settings.group.restricted_languages", []string{
 		"behavior.submissions.restricted_languages",

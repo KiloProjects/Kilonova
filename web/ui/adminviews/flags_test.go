@@ -17,7 +17,6 @@ import (
 // and also grouped, and when a new flag is on neither.
 var waitingForGroup = []string{
 	"admin.important_webhook",
-	"admin.mailer.branding",
 	"admin.verbose_webhook",
 	"behavior.contests.anyone_virtual",
 	"behavior.contests.normal_user_max_day",
@@ -46,8 +45,6 @@ var waitingForGroup = []string{
 	"feature.frontend.sentry_dsn",
 	"feature.frontend.view_other_profiles",
 	"feature.pastes.enabled",
-	"feature.platform.signup",
-	"feature.username_changes.enabled",
 	"frontend.default_language",
 	"frontend.donation.bmac_webhook_secret",
 	"frontend.problem_statistics",

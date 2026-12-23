@@ -9,6 +9,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/authviews"
 	"github.com/KiloProjects/kilonova/web/ui/contests"
@@ -71,7 +72,7 @@ func Index(ctx context.Context, p Params) Node {
 	md := func(key string) Node { return Raw(p.MD[key]) }
 	return Group{
 		ui.Panel(
-			H1(Text("Kilonova "+p.Version)),
+			H1(Text(flags.NavbarBranding.Get(ctx)+" "+p.Version)),
 			If(p.ShowAnnouncement, P(Class("text-muted mb-1"),
 				If(p.AnnouncementHTML == "", ui.TRaw(ctx, "announcement")),
 				Raw(p.AnnouncementHTML),

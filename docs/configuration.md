@@ -88,6 +88,18 @@ These were editable from the admin page before v26.09 but only took effect after
 
 Runtime flags live in the `flags` table of the platform database, one row per flag. They are loaded after migrations run and before the first request is served; an admin edit writes exactly that one row.
 
+## Running under your own name
+
+An instance that is not kilonova.ro sets these on the admin settings page, under *Site identity*:
+
+| Flag | Default | Effect |
+|---|---|---|
+| `frontend.navbar.branding` | `Kilonova` | site name in the navbar, page titles, front page, web app manifest and emails; the footer says "Powered by Kilonova" whatever the name |
+| `admin.mailer.branding` | *(empty)* | a different name for emails |
+| `frontend.footer.contact_email` | `admin@kilonova.ro` | contact address; empty hides the link |
+| `frontend.footer.source_url` | the upstream repository | source code link; an instance running a modified version must link its own source (AGPL-3.0, section 13) |
+| `frontend.legal.terms_url`, `frontend.legal.privacy_url` | *(empty)* | where `/termsOfService` and `/privacyPolicy` redirect, such as a blog post; empty shows the texts of kilonova.ro, which name it as the operator |
+
 ## Moved to the flag store
 
 | Flag | Default | Replaces |

@@ -11,6 +11,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/blog"
 	"github.com/KiloProjects/kilonova/web/ui/editors"
@@ -162,7 +163,7 @@ func (rt *Web) blogPost() http.HandlerFunc {
 		}
 
 		rt.runLayout(w, r, &LayoutParams{
-			Title: post.Title + " | Kilonova",
+			Title: post.Title + " | " + flags.NavbarBranding.Get(r.Context()),
 			Content: blog.View(r.Context(), blog.ViewParams{
 				Topbar: rt.postTopbar(r, "view"),
 

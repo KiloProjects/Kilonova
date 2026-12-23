@@ -1117,8 +1117,8 @@ en = "Disclaimer"
 ro = "Notă informativă"
 
 [contestDisclaimerBody]
-en = "Evaluation results on Kilonova might be different to those during the contest."
-ro = "Rezultatele evaluării pe Kilonova pot fi diferite față de cele din timpul concursului."
+en = "Evaluation results on %s might be different to those during the contest."
+ro = "Rezultatele evaluării pe %s pot fi diferite față de cele din timpul concursului."
 
 [problemInfo]
 en = "Problem info"
@@ -3286,8 +3286,8 @@ en = "If you didn't request this, you can safely ignore this email."
 ro = "Dacă solicitarea nu a fost trimisă de tine, poți ignora acest email."
 
 [mail.body.generated]
-en = "Your Kilonova account was created. These are your login details:"
-ro = "Contul tău Kilonova a fost creat. Acestea sunt datele tale de autentificare:"
+en = "Your %s account was created. These are your login details:"
+ro = "Contul tău %s a fost creat. Acestea sunt datele tale de autentificare:"
 
 [mail.generated.contest]
 en = "When creating your account, you were registered automatically for the following contest:"
@@ -3314,12 +3314,12 @@ en = "Verify your email address"
 ro = "Verifică-ți adresa de email"
 
 [mail.subject.generated]
-en = "Kilonova login details"
-ro = "Date de autentificare cont Kilonova"
+en = "%s login details"
+ro = "Date de autentificare cont %s"
 
 [mail.subject.password_recovery]
-en = "Recover Kilonova account password"
-ro = "Recuperare parolă cont Kilonova"
+en = "Recover your account password"
+ro = "Recuperarea parolei contului tău"
 
 [external_resources]
 en = "External resources"
@@ -3485,6 +3485,14 @@ ro = "Setări"
 [settings.group.front_page]
 en = "Front page"
 ro = "Pagina principală"
+
+[settings.group.identity]
+en = "Site identity"
+ro = "Identitatea site-ului"
+
+[settings.group.accounts]
+en = "Accounts"
+ro = "Conturi"
 
 [settings.group.navbar_footer]
 en = "Navbar & footer"

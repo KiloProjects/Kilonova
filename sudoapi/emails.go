@@ -83,7 +83,7 @@ func (e generatedUserEmail) html() g.Node {
 	t := func(key string) g.Node { return g.Text(kilonova.GetText(e.Lang, key)) }
 	return emailLayout(e.Lang, e.Subject, e.Branding, e.Host,
 		h.P(g.Text(kilonova.GetText(e.Lang, "mail.greeting", e.Name))),
-		h.P(t("mail.body.generated")),
+		h.P(g.Text(kilonova.GetText(e.Lang, "mail.body.generated", e.Branding))),
 		h.P(
 			t("username"), g.Text(": "), h.Code(g.Text(e.Username)), h.Br(),
 			t("password"), g.Text(": "), h.Code(g.Text(e.Password)),
@@ -102,7 +102,7 @@ func (e generatedUserEmail) plain() string {
 	t := func(key string) string { return kilonova.GetText(e.Lang, key) }
 	paragraphs := []string{
 		kilonova.GetText(e.Lang, "mail.greeting", e.Name),
-		t("mail.body.generated") + "\n" + t("username") + ": " + e.Username + "\n" + t("password") + ": " + e.Password,
+		kilonova.GetText(e.Lang, "mail.body.generated", e.Branding) + "\n" + t("username") + ": " + e.Username + "\n" + t("password") + ": " + e.Password,
 	}
 	if e.Contest != nil {
 		paragraphs = append(paragraphs, t("mail.generated.contest")+" "+e.Contest.Name+"\n"+t("mail.generated.contest_link")+" "+e.contestURL())

@@ -7,6 +7,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/flashes"
 	"github.com/shopspring/decimal"
@@ -22,7 +23,7 @@ func ContestDisclaimer(ctx context.Context) Node {
 			H2(Style("margin: 0.25rem;"), I(Class("fas fa-triangle-exclamation")), Text(" "), ui.T(ctx, "contestDisclaimerTitle")),
 			flashes.DismissButton(flashes.ContestDisclaimer),
 		),
-		Div(Class("px-2 py-2"), ui.T(ctx, "contestDisclaimerBody")),
+		Div(Class("px-2 py-2"), ui.T(ctx, "contestDisclaimerBody", flags.NavbarBranding.Get(ctx))),
 	)
 }
 

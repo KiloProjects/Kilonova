@@ -268,6 +268,17 @@ func (s *BaseAPI) ResetUserPassword(ctx context.Context, user *kilonova.UserBrie
 	return pwd, nil
 }
 
+// PlaceholderEmail is the address of a generated account that was given none.
+// The .invalid domain can never receive mail (RFC 2606), so nobody can recover the account through it.
+func PlaceholderEmail(username string) string {
+	return "email_" + username + "@generated.invalid"
+}
+
+// emailBranding is the name emails are signed with.
+func (s *BaseAPI) emailBranding() string {
+	return cmp.Or(flags.EmailBranding.Of(s.flagset), flags.NavbarBranding.Of(s.flagset), "Kilonova")
+}
+
 // TODO: displayName probably doesn't have to be *string, can be just string, but this was implemented quickly
 func (s *BaseAPI) GenerateUser(ctx context.Context, uname, pwd, lang string, theme kilonova.PreferredTheme, displayName *string, email *string, bio string) (*kilonova.UserFull, error) {
 	uname = strings.TrimSpace(uname)
@@ -296,8 +307,7 @@ func (s *BaseAPI) GenerateUser(ctx context.Context, uname, pwd, lang string, the
 	}
 
 	if email == nil {
-		// Dummy email
-		email = new(fmt.Sprintf("email_%s@kilonova.ro", uname))
+		email = new(PlaceholderEmail(uname))
 	}
 
 	dName := ""
@@ -391,14 +401,14 @@ func (s *BaseAPI) GenerateUserFlow(ctx context.Context, args UserGenerationReque
 		}
 
 		mail := generatedUserEmail{
-			Subject:  kilonova.GetText(userFull.PreferredLanguage, "mail.subject.generated"),
+			Subject:  kilonova.GetText(userFull.PreferredLanguage, "mail.subject.generated", s.emailBranding()),
 			Lang:     userFull.PreferredLanguage,
 			Name:     cmp.Or(userFull.DisplayName, userFull.Name),
 			Username: userFull.Name,
 			Password: args.Password,
 			Contest:  contest,
 			Host:     s.hostURL.String(),
-			Branding: cmp.Or(flags.EmailBranding.Of(s.flagset), flags.NavbarBranding.Of(s.flagset), "Kilonova"),
+			Branding: s.emailBranding(),
 		}
 		if args.MailSubject != nil {
 			mail.Subject = *args.MailSubject
