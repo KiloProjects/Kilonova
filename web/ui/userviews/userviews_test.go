@@ -46,8 +46,13 @@ func TestProfile(t *testing.T) {
 	p := ProfileParams{User: target, BioHTML: "<p>hi</p>", SolvedCount: 1}
 	t.Run("admin gets the manage form", func(t *testing.T) {
 		got := uitest.Render(t, Profile(admin, p))
-		uitest.Contains(t, got, "managerUserForm", "/user/byID/5/moderation/manage", "deleteAccount()", "<p>hi</p>", "kn-pb-solvedby")
+		uitest.Contains(t, got, "managerUserForm", "const USER_ID = 5;", "deleteAccount()", `onclick="resetPassword()"`, "<p>hi</p>", "kn-pb-solvedby")
 		uitest.NotContains(t, got, "/settings#bio")
+	})
+	t.Run("an admin's password can't be reset", func(t *testing.T) {
+		p := p
+		p.User = &kilonova.UserFull{UserBrief: kilonova.UserBrief{ID: 6, Name: "boss", Admin: true}}
+		uitest.NotContains(t, uitest.Render(t, Profile(admin, p)), `onclick="resetPassword()"`)
 	})
 	t.Run("self gets the edit bio link, not the manage form", func(t *testing.T) {
 		got := uitest.Render(t, Profile(self, p))

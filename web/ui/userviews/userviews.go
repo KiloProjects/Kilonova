@@ -3,6 +3,7 @@ package userviews
 
 import (
 	"context"
+	_ "embed"
 	"html"
 	"strconv"
 
@@ -14,6 +15,9 @@ import (
 	. "maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
+
+//go:embed scripts/manage_user.js
+var manageUserJS string
 
 // Topbar is the profile header with the overview/submissions/settings tabs. page is
 // "overview", "submissions" or "settings".
@@ -127,41 +131,15 @@ func manageUser(ctx context.Context, u *kilonova.UserFull) Node {
 				If(!u.Admin, ui.Button(ui.Danger, Attr("onclick", "deleteAccount()"), ui.T(ctx, "deleteAccount"))),
 				ui.Button(ui.Danger, Attr("onclick", "pruneBio()"), ui.T(ctx, "purgeBio")),
 				ui.Button(ui.Danger, Attr("onclick", "deauthAll()"), ui.T(ctx, "deauthAll")),
+				If(!u.Admin, ui.Button(ui.Danger, Attr("onclick", "resetPassword()"), ui.T(ctx, "user_manage.reset_password"))),
+			),
+			P(ID("new_password"), Class("hidden mt-2"),
+				ui.T(ctx, "user_manage.new_password"), Text(" "), Code(Class("select-all")),
 			),
 		),
-		Script(Rawf(manageUserJS, u.ID, u.ID)),
+		Script(Rawf("const USER_ID = %d;\n", u.ID), Raw(manageUserJS)),
 	}
 }
-
-// manageUserJS takes the user ID twice.
-const manageUserJS = `
-async function updateUserStatus(e) {
-	e.preventDefault()
-	const data = {
-		lockout: !document.getElementById("can_login").checked,
-		new_name: document.getElementById("manage_change_name").value,
-		force_username_change: document.getElementById("must_change_uname").checked,
-	}
-
-	const rez = await bundled.postCall("/user/byID/%d/moderation/manage", data)
-	if(rez.status == "error") {
-		bundled.apiToast(rez)
-		return
-	}
-	window.location.assign(` + "`/profile/${data.new_name}`" + `);
-}
-
-async function deauthAll() {
-	const rez = await bundled.postCall("/user/byID/%d/deauthAll", {})
-	if(rez.status == "error") {
-		bundled.apiToast(rez)
-		return
-	}
-	bundled.apiToast(rez)
-}
-
-document.getElementById("managerUserForm").addEventListener("submit", updateUserStatus);
-`
 
 // profileJS takes the user ID twice.
 const profileJS = `

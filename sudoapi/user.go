@@ -255,6 +255,19 @@ func (s *BaseAPI) UpdateUserPassword(ctx context.Context, uid int, password stri
 	return s.RemoveUserSessions(ctx, uid)
 }
 
+// ResetUserPassword gives the user a new random password and returns it, for an admin to pass on.
+func (s *BaseAPI) ResetUserPassword(ctx context.Context, user *kilonova.UserBrief) (string, error) {
+	if user.Admin {
+		return "", Statusf(400, "You can't reset the password of an admin account!")
+	}
+	pwd := s.RandomPassword()
+	if err := s.UpdateUserPassword(ctx, user.ID, pwd); err != nil {
+		return "", err
+	}
+	s.LogUserAction(ctx, "Reset user password", slog.Any("user", user))
+	return pwd, nil
+}
+
 // TODO: displayName probably doesn't have to be *string, can be just string, but this was implemented quickly
 func (s *BaseAPI) GenerateUser(ctx context.Context, uname, pwd, lang string, theme kilonova.PreferredTheme, displayName *string, email *string, bio string) (*kilonova.UserFull, error) {
 	uname = strings.TrimSpace(uname)

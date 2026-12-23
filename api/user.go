@@ -272,8 +272,7 @@ func (s *API) changePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *API) refreshPassword(ctx context.Context, _ struct{}) (string, error) {
-	pwd := s.base.RandomPassword()
-	return pwd, s.base.UpdateUserPassword(ctx, user.ContentUserBriefContext(ctx).ID, pwd)
+	return s.base.ResetUserPassword(ctx, user.ContentUserBriefContext(ctx))
 }
 
 // ChangeEmail changes the email of the saved user

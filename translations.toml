@@ -502,6 +502,18 @@ ro = "Delogare peste tot"
 en = "Prune User"
 ro = "Ștergere Profil"
 
+[user_manage.reset_password]
+en = "Reset password"
+ro = "Resetează parola"
+
+[user_manage.reset_password_confirm]
+en = "Generate a new password for this user? The old one stops working and they are logged out everywhere."
+ro = "Generezi o parolă nouă pentru acest utilizator? Cea veche nu va mai funcționa, iar utilizatorul va fi delogat peste tot."
+
+[user_manage.new_password]
+en = "New password (shown only now):"
+ro = "Parola nouă (afișată doar acum):"
+
 [delAccConfirmation]
 en = "Are you sure you want to prune the user?"
 ro = "Ești sigur că vrei să ștergi utilizatorul?"
