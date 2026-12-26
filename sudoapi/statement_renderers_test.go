@@ -20,7 +20,7 @@ func TestStatementRenderersMatchFormats(t *testing.T) {
 			t.Errorf("renderer bound for unregistered format %q", ext)
 		}
 	}
-	if got := rds["md"].cacheName; got != "mdhtml" {
-		t.Errorf("markdown cache name = %q, want mdhtml (existing cached renders depend on it)", got)
+	if got := rds["md"].cacheName; got != "mdhtml-katex018" {
+		t.Errorf("markdown cache name = %q, want mdhtml-katex018 (existing cached renders depend on it)", got)
 	}
 }

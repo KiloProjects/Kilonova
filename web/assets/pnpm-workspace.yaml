@@ -1,3 +1,6 @@
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true
+# typography pins a vulnerable 6.0.10 exactly, even in its latest release.
+overrides:
+  '@tailwindcss/typography>postcss-selector-parser': ^6.1.6

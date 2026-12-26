@@ -283,7 +283,8 @@ func (s *BaseAPI) FormatDescName(variant *kilonova.StatementVariant) string {
 }
 
 // statementRenderer renders a statement format to trusted HTML.
-// cacheName is the render type its output is cached under.
+// cacheName is the render type its output is cached under. Change it when the
+// output stops matching the current CSS (KaTeX 0.18 renamed its classes).
 type statementRenderer struct {
 	render    func(src []byte, ctx *kilonova.MarkdownRenderContext) ([]byte, error)
 	cacheName string
@@ -291,7 +292,7 @@ type statementRenderer struct {
 
 func newStatementRenderers(md *mdrenderer.Renderer) map[string]statementRenderer {
 	return map[string]statementRenderer{
-		"md": {render: md.Render, cacheName: "mdhtml"},
+		"md": {render: md.Render, cacheName: "mdhtml-katex018"},
 	}
 }
 

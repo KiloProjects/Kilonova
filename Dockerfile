@@ -29,7 +29,7 @@ WORKDIR /src
 # Dependency manifests first so these layers survive source edits.
 COPY go.mod go.sum ./
 RUN go mod download
-COPY web/assets/package.json web/assets/pnpm-lock.yaml ./web/assets/
+COPY web/assets/package.json web/assets/pnpm-lock.yaml web/assets/pnpm-workspace.yaml ./web/assets/
 RUN pnpm -C web/assets install --frozen-lockfile
 
 COPY . .
