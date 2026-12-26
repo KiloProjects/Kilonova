@@ -19,6 +19,8 @@ _translations.json
 
 # Private specs, kept in a separate nested repo
 /openspec/
+/.claude-obsidian.json
+/.agents/rules/local-ops.md
 teamsOut*
 
 
