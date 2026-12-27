@@ -186,9 +186,9 @@ func (d *Dispatcher) tooLarge(j *job) error {
 		limit = Cost{max(limit.Slots, ex.capacity.Slots), max(limit.MemoryKB, ex.capacity.MemoryKB)}
 	}
 	if j.cost.Slots > limit.Slots {
-		return fmt.Errorf("task needs %d sandboxes, more than the grader's %d", j.cost.Slots, limit.Slots)
+		return fmt.Errorf("%w: it needs %d sandboxes, more than the grader's %d", ErrTooLarge, j.cost.Slots, limit.Slots)
 	}
-	return fmt.Errorf("task needs %d KB of memory, more than the grader's %d KB", j.cost.MemoryKB, limit.MemoryKB)
+	return fmt.Errorf("%w: it needs %d KB of memory, more than the grader's %d KB", ErrTooLarge, j.cost.MemoryKB, limit.MemoryKB)
 }
 
 // preemptFor interrupts speculative tasks to make room for j, which is started by the

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 
@@ -123,7 +124,19 @@ func TestResolveCommunication(t *testing.T) {
 
 	resp, err = task.Resolve(dispatch.Result{}, errors.New("grader down"))
 	require.NoError(t, err)
-	require.Equal(t, "translate:internal_error (grader down)", resp.Comments)
+	require.Equal(t, "translate:internal_error", resp.Comments)
+}
+
+// TestCommunicationExecutableNames: the manager and the submission can be in different languages.
+func TestCommunicationExecutableNames(t *testing.T) {
+	req := CommunicationTask(t.Context(), 64, &CommunicationRequest{
+		SubLang: language.Langs["python3"].GraderLang(), CodeFilename: "sol.py",
+		CheckerLang: language.Langs["cpp17"].GraderLang(), CheckerFilename: "manager.cpp",
+		NumUserSandboxes: 1,
+	}, slog.New(slog.DiscardHandler)).Request.Multibox
+	for _, box := range []*eval.Box2Request{req.ManagerSandbox, req.UserSandboxConfigs[0]} {
+		require.Contains(t, box.InputBucketFiles, box.Command[len(box.Command)-1])
+	}
 }
 
 func TestResolveBatch(t *testing.T) {
@@ -140,7 +153,8 @@ func TestResolveBatch(t *testing.T) {
 		"fine":           {&eval.Box2Response{Stats: &eval.RunStats{}, BucketFiles: []string{"/box/stdout"}}, nil, ""},
 		"no output":      {&eval.Box2Response{Stats: &eval.RunStats{}}, nil, "No output file found"},
 		"timeout":        {&eval.Box2Response{Stats: &eval.RunStats{Status: "TO"}}, nil, "translate:timeout"},
-		"executor error": {nil, errors.New("grader down"), "translate:internal_error (grader down)"},
+		"executor error": {nil, errors.New("Post http://10.0.0.1:9000/run/box3: refused"), "translate:internal_error"},
+		"too large":      {nil, fmt.Errorf("%w: 9 KB", dispatch.ErrTooLarge), "translate:internal_error (task is too large: 9 KB)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp, err := task.Resolve(dispatch.Result{Box: tc.box}, tc.err)

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math"
 	"slices"
@@ -88,7 +89,7 @@ func BatchTask(ctx context.Context, memQuota int64, req *BatchRequest, logger *s
 		Request: dispatch.Request{Box: bReq, MemQuota: memQuota},
 		Resolve: func(res dispatch.Result, err error) (*BatchResponse, error) {
 			if err != nil || res.Box == nil {
-				return &BatchResponse{Comments: internalError(err)}, nil
+				return &BatchResponse{Comments: internalError(ctx, err)}, nil
 			}
 			resp := parseResponse(ctx, res.Box.Stats, logger, req.OutputFile.Filename)
 			if resp.Comments == "" && !slices.Contains(res.Box.BucketFiles, "/box/"+req.OutputName) {
@@ -99,11 +100,14 @@ func BatchTask(ctx context.Context, memQuota int64, req *BatchRequest, logger *s
 	}
 }
 
-func internalError(err error) string {
-	if err == nil {
-		return "translate:internal_error"
+// internalError is the verdict of a run that failed. Contestants see it, and an executor's
+// error can hold the grader's address, so only the message of a too large task is shown.
+func internalError(ctx context.Context, err error) string {
+	slog.WarnContext(ctx, "Could not run sandbox task", slog.Any("err", err))
+	if errors.Is(err, dispatch.ErrTooLarge) {
+		return "translate:internal_error (" + err.Error() + ")"
 	}
-	return "translate:internal_error (" + err.Error() + ")"
+	return "translate:internal_error"
 }
 
 type CommunicationRequest struct {
@@ -186,7 +190,7 @@ func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRe
 				WallTimeLimit: 2*req.TimeLimit + 1,
 			},
 
-			Command: req.SubLang.RunCommand([]string{req.CheckerLang.ExecuteName(req.CheckerFilename)}, req.MemoryLimit),
+			Command: req.SubLang.RunCommand([]string{req.SubLang.ExecuteName(req.CodeFilename)}, req.MemoryLimit),
 		}
 
 		// if our specified language is not compiled, then it means that
@@ -219,7 +223,7 @@ func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRe
 
 func resolveCommunication(ctx context.Context, req *CommunicationRequest, res dispatch.Result, err error, logger *slog.Logger) *CommunicationResponse {
 	if err != nil || res.Box == nil {
-		return &CommunicationResponse{BatchResponse: BatchResponse{Comments: internalError(err)}}
+		return &CommunicationResponse{BatchResponse: BatchResponse{Comments: internalError(ctx, err)}}
 	}
 	userResp := parseResponse(ctx, mergeStats(res.UserStats...), logger, strconv.Itoa(req.SubtestID))
 	mgrResp := parseResponse(ctx, res.Box.Stats, logger, strconv.Itoa(req.SubtestID))

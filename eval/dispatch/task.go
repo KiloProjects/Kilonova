@@ -16,6 +16,9 @@ import (
 // ErrCancelled is what a cancelled task resolves to. It is never a verdict.
 var ErrCancelled = errors.New("sandbox task cancelled")
 
+// ErrTooLarge is the error of a task that no executor has the capacity for. Its message is safe to show to users.
+var ErrTooLarge = errors.New("task is too large")
+
 // Tier is how badly a task's result is wanted.
 type Tier int
 

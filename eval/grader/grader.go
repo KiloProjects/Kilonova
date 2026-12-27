@@ -446,8 +446,8 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker che
 	var testScore decimal.Decimal
 
 	// Make sure TLEs are fully handled
-	if resp.Time > sh.pb.TimeLimit {
-		resp.Time = sh.pb.TimeLimit
+	if resp.Time > execRequest.TimeLimit {
+		resp.Time = execRequest.TimeLimit
 		resp.Comments = "translate:timeout"
 	}
 
@@ -504,14 +504,14 @@ func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, che
 	}
 
 	graderLogger.InfoContext(ctx, "Executing communication subtest", slog.Int("subtest_id", subTest.ID), slog.Int("sub_id", sh.sub.ID))
-	resp, err := sh.unit.Submit(ctx, dispatch.Needed, tasks.CommunicationTask(ctx, int64(sh.pb.MemoryLimit), execRequest, graderLogger)).Wait(ctx)
+	resp, err := sh.unit.Submit(ctx, dispatch.Needed, tasks.CommunicationTask(ctx, int64(execRequest.MemoryLimit), execRequest, graderLogger)).Wait(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't execute subtest: %w", err)
 	}
 
 	// Make sure TLEs are fully handled
-	if resp.Time > sh.pb.TimeLimit {
-		resp.Time = sh.pb.TimeLimit
+	if resp.Time > execRequest.TimeLimit {
+		resp.Time = execRequest.TimeLimit
 		resp.Comments = "translate:timeout"
 	}
 

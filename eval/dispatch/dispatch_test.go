@@ -181,8 +181,10 @@ func TestCapacity(t *testing.T) {
 		withGrader(t, 2, func(t *testing.T, fx *fixture) {
 			u := fx.r.Admit()
 			_, err := u.Submit(t.Context(), Needed, task("big", 1, 2048)).Wait(t.Context())
+			require.ErrorIs(t, err, ErrTooLarge)
 			require.ErrorContains(t, err, "2048 KB of memory")
 			_, err = u.Submit(t.Context(), Needed, communication("comm", 1, 2)).Wait(t.Context())
+			require.ErrorIs(t, err, ErrTooLarge)
 			require.ErrorContains(t, err, "3 sandboxes")
 			require.Empty(t, fx.started())
 		})
