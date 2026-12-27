@@ -75,4 +75,10 @@ var (
 	RestrictedLanguageUsers = config.GenFlag("behavior.submissions.restricted_language_users", []string{}, "Usernames that can submit in restricted languages")
 )
 
+// eval/grader
+var (
+	GraderMaxSubmissions = config.GenFlag[int]("behavior.grader.max_concurrent_submissions", 0, "Submissions evaluated at the same time (0 = as many as the grader has sandboxes, 1 = one by one)")
+	GraderPreemption     = config.GenFlag("behavior.grader.preemption", true, "Interrupt speculative test runs when a run that is needed finds no free sandbox")
+)
+
 var TestMaxMemKB = config.GenFlag("eval.test_max_mem_kb", 1048576, "Maximum memory limit (KB) a problem may request per test")

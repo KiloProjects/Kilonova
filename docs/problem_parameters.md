@@ -47,6 +47,7 @@ Kilonova supports 2 subtly different checker types. Their difference lies just i
 === "Standard checkers"
 
     -   Can be uploaded as attachments of the form `checker.cpp`, `checker.cpp20`, `checker.pas`, etc;
+    -   The case of the name does not matter. In Java, name the file after its public class, for example `Checker.java`;
     -   This is the official custom checker format for Kilonova and all problems should implement this one.
     -   They are compatible with the CMS format. That is:
         -   Upon execution, the program receives 3 arguments, in this order:

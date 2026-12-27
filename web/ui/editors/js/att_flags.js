@@ -1,7 +1,7 @@
 var rowreg = /row-att-([0-9]+)/;
 function updateAttFlagsFromName(name, cVisible, cPrivate, cExec) {
     let isChanging = false;
-    if(name.startsWith("checker") || name.startsWith("grader") || name.startsWith("manager")) {
+    if(/^(checker|grader|manager)/i.test(name)) {
         if(cPrivate.checked === false || cExec.checked === false) {
             isChanging = true;
         }

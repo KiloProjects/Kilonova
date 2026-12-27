@@ -328,6 +328,7 @@ func (s *BaseAPI) ProblemSettings(ctx context.Context, problem *kilonova.Problem
 
 	var whitelistC, whitelistCPP bool
 	var biggestCPP string
+	// Matched in any case: a public Java class must be in a file with its exact name, usually Checker.java.
 	checkerStem := "checker"
 	if problem.TaskType == kilonova.TaskTypeCommunication {
 		checkerStem = "manager"
@@ -339,12 +340,12 @@ func (s *BaseAPI) ProblemSettings(ctx context.Context, problem *kilonova.Problem
 		}
 		filename := path.Base(att.Name)
 		filename = strings.TrimSuffix(filename, path.Ext(filename))
-		if filename == checkerStem+"_legacy" && s.LanguageFromFilename(att.Name) != "" {
+		if strings.EqualFold(filename, checkerStem+"_legacy") && s.LanguageFromFilename(att.Name) != "" {
 			settings.CheckerName = att.Name
 			settings.LegacyChecker = true
 			continue
 		}
-		if filename == checkerStem && s.LanguageFromFilename(att.Name) != "" {
+		if strings.EqualFold(filename, checkerStem) && s.LanguageFromFilename(att.Name) != "" {
 			settings.CheckerName = att.Name
 			settings.LegacyChecker = false
 			continue

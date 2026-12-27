@@ -208,6 +208,10 @@ var settingsGroups = []settingsGroup{
 		"feature.signals.enabled",
 		"feature.signals.votes",
 	}},
+	{"settings.group.grading", []string{
+		"behavior.grader.max_concurrent_submissions",
+		"behavior.grader.preemption",
+	}},
 }
 
 // Settings is the grouped flags editor.

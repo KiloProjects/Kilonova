@@ -3514,6 +3514,10 @@ ro = "Anunțuri"
 en = "Hide"
 ro = "Ascunde"
 
+[settings.group.grading]
+en = "Grading"
+ro = "Evaluare"
+
 [settings.group.signals]
 en = "Activity data & difficulty questions"
 ro = "Date de activitate și întrebări despre dificultate"
