@@ -9,6 +9,7 @@ import (
 
 	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/internal/auth"
+	"github.com/KiloProjects/kilonova/internal/auth/authpg"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -19,7 +20,7 @@ func TestRegisterOIDCRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := &url.URL{Scheme: "https", Host: "kn.example"}
-	storage, err := auth.NewAuthStorage(&postgres.DB{}, auth.StorageConfig{
+	storage, err := auth.NewAuthStorage(&postgres.DB{}, authpg.Repository{}, auth.StorageConfig{
 		PrivateKey: key, KeyID: "kid", HostURL: host,
 		DefaultLanguage: func(context.Context) string { return "en" },
 	})

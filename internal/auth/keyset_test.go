@@ -22,7 +22,7 @@ func TestNewAuthStorageValidatesKeys(t *testing.T) {
 		"no host URL":      {PrivateKey: key, KeyID: "kid", DefaultLanguage: lang},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := NewAuthStorage(nil, conf) // validation fails before the pool is touched
+			_, err := NewAuthStorage(nil, nil, conf) // validation fails before the pool is touched
 			require.Error(t, err)
 		})
 	}

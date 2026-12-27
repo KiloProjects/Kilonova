@@ -5,6 +5,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
@@ -16,18 +17,18 @@ const (
 )
 
 type Token struct {
-	ID            uuid.UUID  `db:"id"`
-	CreatedAt     time.Time  `db:"created_at"`
-	ExpiresAt     time.Time  `db:"expires_at"`
-	ApplicationID uuid.UUID  `db:"application_id"`
-	UserID        *int       `db:"user_id"`
-	Scopes        []string   `db:"scopes"`
-	Audience      []string   `db:"audience"`
-	ParentToken   *uuid.UUID `db:"from_token"`
-	TokenType     TokenType  `db:"token_type"`
+	ID            uuid.UUID             `db:"id"`
+	CreatedAt     time.Time             `db:"created_at"`
+	ExpiresAt     time.Time             `db:"expires_at"`
+	ApplicationID uuid.UUID             `db:"application_id"`
+	UserID        opt.Option[int]       `db:"user_id"`
+	Scopes        []string              `db:"scopes"`
+	Audience      []string              `db:"audience"`
+	ParentToken   opt.Option[uuid.UUID] `db:"from_token"`
+	TokenType     TokenType             `db:"token_type"`
 
-	AMR      []string   `db:"amr"`
-	AuthTime *time.Time `db:"auth_time"`
+	AMR      []string              `db:"amr"`
+	AuthTime opt.Option[time.Time] `db:"auth_time"`
 }
 
 var _ op.RefreshTokenRequest = (*RefreshTokenRequest)(nil)
@@ -47,10 +48,7 @@ func (r *RefreshTokenRequest) GetAudience() []string {
 }
 
 func (r *RefreshTokenRequest) GetAuthTime() time.Time {
-	if r.AuthTime == nil {
-		return time.Time{}
-	}
-	return *r.AuthTime
+	return r.AuthTime.Or(time.Time{})
 }
 
 func (r *RefreshTokenRequest) GetClientID() string {
@@ -65,10 +63,7 @@ func (r *RefreshTokenRequest) GetScopes() []string {
 }
 
 func (r *RefreshTokenRequest) GetSubject() string {
-	if r.UserID == nil {
-		return ""
-	}
-	return strconv.Itoa(*r.UserID)
+	return r.UserID.Map(strconv.Itoa).Or("")
 }
 
 func (r *RefreshTokenRequest) SetCurrentScopes(scopes []string) {

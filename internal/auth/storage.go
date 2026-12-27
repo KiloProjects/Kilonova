@@ -13,10 +13,8 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user/userpg"
 	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/go-jose/go-jose/v4"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 	"golang.org/x/crypto/bcrypt"
@@ -28,11 +26,11 @@ const (
 	refreshTokenLifetime = 48 * time.Hour
 )
 
-// Lifetimes of auth requests, as SQL intervals: how long the user has to log in and approve,
+// Lifetimes of auth requests: how long the user has to log in and approve,
 // and how long the client then has to exchange the code.
 const (
-	authRequestLifetime = "1 hour"
-	authCodeLifetime    = "10 minutes"
+	authRequestLifetime = time.Hour
+	authCodeLifetime    = 10 * time.Minute
 )
 
 var _ op.Storage = (*AuthStorage)(nil)
@@ -40,8 +38,11 @@ var _ op.Storage = (*AuthStorage)(nil)
 // Token exchange, device authorization and client credentials are not implemented;
 // the provider turns those grants off for a storage without the matching interfaces.
 
+// AuthStorage is the OIDC provider's storage. It parses, checks secrets, builds claims and opens
+// transactions; the statements are in its Repository.
 type AuthStorage struct {
-	conn     *pgxpool.Pool
+	db       *postgres.DB
+	repo     Repository
 	key      *signingKey
 	userRepo userpg.Repository
 
@@ -83,14 +84,10 @@ func (s *AuthStorage) CreateAuthRequest(ctx context.Context, authReq *oidc.AuthR
 		if err != nil {
 			return nil, err
 		}
-		req.UserID = &uid
+		req.UserID = opt.Some(uid)
 	}
 
-	if err := s.conn.QueryRow(ctx, `
-		INSERT INTO oauth_requests (id, application_id, callback_uri, transfer_state, user_id, scopes, response_type, response_mode, nonce, code_challenge, code_challenge_method, prompt, ui_locales, login_hint, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-		RETURNING created_at
-	`, req.ID, req.ApplicationID, req.CallbackURI, req.TransferState, req.UserID, req.Scopes, req.ResponseType, req.ResponseMode, req.Nonce, req.CodeChallenge, req.CodeChallengeMethod, req.Prompt, req.UILocales, req.LoginHint, req.ExpiresAt).Scan(&req.CreatedAt); err != nil {
+	if err := s.repo.InsertRequest(ctx, s.db.Pool(), req); err != nil {
 		return nil, err
 	}
 
@@ -98,31 +95,30 @@ func (s *AuthStorage) CreateAuthRequest(ctx context.Context, authReq *oidc.AuthR
 }
 
 func (s *AuthStorage) AuthRequestByID(ctx context.Context, reqID string) (op.AuthRequest, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM oauth_requests WHERE id = $1 AND created_at > NOW() - $2::interval", reqID, authRequestLifetime)
-	val, err := pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByName[Request])
-	if err != nil {
-		return nil, err
-	}
-	return val, nil
+	return authRequest(s.repo.Request(ctx, s.db.Pool(), reqID, authRequestLifetime))
 }
 
 func (s *AuthStorage) AuthRequestByCode(ctx context.Context, reqCode string) (op.AuthRequest, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM oauth_requests WHERE request_code = $1 AND auth_time > NOW() - $2::interval", reqCode, authCodeLifetime)
-	val, err := pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByName[Request])
+	return authRequest(s.repo.RequestByCode(ctx, s.db.Pool(), reqCode, authCodeLifetime))
+}
+
+func authRequest(lookup opt.Option[Request], err error) (op.AuthRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return val, nil
+	req, ok := lookup.Get()
+	if !ok {
+		return nil, fmt.Errorf("auth request not found: %w", kilonova.ErrNotFound)
+	}
+	return &req, nil
 }
 
 func (s *AuthStorage) SaveAuthCode(ctx context.Context, reqID string, code string) error {
-	_, err := s.conn.Exec(ctx, "UPDATE oauth_requests SET request_code = $1 WHERE id = $2", code, reqID)
-	return err
+	return s.repo.SaveRequestCode(ctx, s.db.Pool(), reqID, code)
 }
 
 func (s *AuthStorage) DeleteAuthRequest(ctx context.Context, reqID string) error {
-	_, err := s.conn.Exec(ctx, "DELETE FROM oauth_requests WHERE id = $1", reqID)
-	return err
+	return s.repo.DeleteRequest(ctx, s.db.Pool(), reqID)
 }
 
 func (s *AuthStorage) getAccessToken(ctx context.Context, tokenID uuid.UUID) (*Token, error) {
@@ -133,24 +129,17 @@ func (s *AuthStorage) getRefreshToken(ctx context.Context, tokenID uuid.UUID) (*
 	return s.getToken(ctx, tokenID, TokenTypeRefresh)
 }
 
-// getToken only returns live tokens. Expiry is written and compared with the database clock (see insertToken)
+// getToken only returns live tokens.
 func (s *AuthStorage) getToken(ctx context.Context, tokenID uuid.UUID, tokenType TokenType) (*Token, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM oauth_tokens WHERE id = $1 AND token_type = $2 AND expires_at > NOW()", tokenID, tokenType)
-	return pgx.CollectOneRow(rows, pgx.RowToAddrOfStructByName[Token])
-}
-
-type execer interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}
-
-// insertToken stores a token that expires after lifetime. Both timestamps come from the
-// database clock, since the columns have no time zone and are compared against NOW().
-func insertToken(ctx context.Context, db execer, t *Token, lifetime time.Duration) error {
-	_, err := db.Exec(ctx, `
-		INSERT INTO oauth_tokens (id, expires_at, application_id, from_token, user_id, audience, scopes, token_type, amr, auth_time)
-		VALUES ($1, NOW() + make_interval(secs => $2), $3, $4, $5, $6, $7, $8, $9, $10)
-	`, t.ID, lifetime.Seconds(), t.ApplicationID, t.ParentToken, t.UserID, t.Audience, t.Scopes, t.TokenType, t.AMR, t.AuthTime)
-	return err
+	lookup, err := s.repo.Token(ctx, s.db.Pool(), tokenID, tokenType)
+	if err != nil {
+		return nil, err
+	}
+	token, ok := lookup.Get()
+	if !ok {
+		return nil, fmt.Errorf("%s token not found: %w", tokenType, kilonova.ErrNotFound)
+	}
+	return &token, nil
 }
 
 // CreateAccessToken issues a lone access token for an approved auth request (code flow without offline_access)
@@ -167,7 +156,7 @@ func (s *AuthStorage) CreateAccessToken(ctx context.Context, request op.TokenReq
 		Scopes:        req.GetScopes(),
 		TokenType:     TokenTypeAccess,
 	}
-	if err := insertToken(ctx, s.conn, token, accessTokenLifetime); err != nil {
+	if err := s.repo.InsertToken(ctx, s.db.Pool(), token, accessTokenLifetime); err != nil {
 		return "", time.Time{}, err
 	}
 	return token.ID.String(), time.Now().Add(accessTokenLifetime), nil
@@ -196,32 +185,32 @@ func (s *AuthStorage) CreateAccessAndRefreshTokens(ctx context.Context, request 
 	access := &Token{
 		ID:            uuid.NewV7(),
 		ApplicationID: refresh.ApplicationID,
-		ParentToken:   &refresh.ID,
+		ParentToken:   opt.Some(refresh.ID),
 		UserID:        refresh.UserID,
 		Audience:      refresh.Audience,
 		Scopes:        request.GetScopes(),
 		TokenType:     TokenTypeAccess,
 	}
 
-	err = pgx.BeginFunc(ctx, s.conn, func(tx pgx.Tx) error {
+	err = s.db.ReadWriteExec(ctx, currentRefreshToken, func(ctx context.Context, tx postgres.Writer, currentRefreshToken string) error {
 		if currentRefreshToken != "" {
 			oldID, err := uuid.Parse(currentRefreshToken)
 			if err != nil {
 				return op.ErrInvalidRefreshToken
 			}
 			// Deleting doubles as the reuse check: of two concurrent refreshes, one finds no row
-			tag, err := tx.Exec(ctx, "DELETE FROM oauth_tokens WHERE id = $1 AND token_type = $2 AND expires_at > NOW()", oldID, TokenTypeRefresh)
+			deleted, err := s.repo.DeleteRefreshToken(ctx, tx, oldID)
 			if err != nil {
 				return err
 			}
-			if tag.RowsAffected() == 0 {
+			if !deleted {
 				return op.ErrInvalidRefreshToken
 			}
 		}
-		if err := insertToken(ctx, tx, refresh, refreshTokenLifetime); err != nil {
+		if err := s.repo.InsertToken(ctx, tx, refresh, refreshTokenLifetime); err != nil {
 			return err
 		}
-		return insertToken(ctx, tx, access, accessTokenLifetime)
+		return s.repo.InsertToken(ctx, tx, access, accessTokenLifetime)
 	})
 	if err != nil {
 		return "", "", time.Time{}, err
@@ -247,8 +236,7 @@ func (s *AuthStorage) TerminateSession(ctx context.Context, userID string, clien
 		return oidc.ErrInvalidRequest()
 	}
 
-	_, err = s.conn.Exec(ctx, "DELETE FROM oauth_tokens WHERE user_id = $1 AND application_id = $2", userIDInt, clientID)
-	return err
+	return s.repo.DeleteUserTokens(ctx, s.db.Pool(), userIDInt, clientID)
 }
 
 // GetRefreshTokenInfo must return ErrInvalidRefreshToken when presented
@@ -265,10 +253,7 @@ func (s *AuthStorage) GetRefreshTokenInfo(ctx context.Context, clientID string, 
 	if refreshToken.TokenType != TokenTypeRefresh {
 		return "", "", op.ErrInvalidRefreshToken
 	}
-	if refreshToken.UserID != nil {
-		userID = strconv.Itoa(*refreshToken.UserID)
-	}
-	return userID, refreshToken.ID.String(), nil
+	return refreshToken.UserID.Map(strconv.Itoa).Or(""), refreshToken.ID.String(), nil
 }
 
 // RevokeToken should revoke a token. In the situation that the original request was to
@@ -284,7 +269,7 @@ func (s *AuthStorage) RevokeToken(ctx context.Context, tokenOrTokenID string, us
 		// Not a token of ours: RFC 7009 wants that to succeed
 		return nil
 	}
-	if _, err := s.conn.Exec(ctx, "DELETE FROM oauth_tokens WHERE id = $1 AND user_id = $2 AND application_id = $3", tokenID, userIDInt, clientID); err != nil {
+	if err := s.repo.DeleteToken(ctx, s.db.Pool(), tokenID, userIDInt, clientID); err != nil {
 		return oidc.ErrServerError()
 	}
 	return nil
@@ -295,11 +280,10 @@ func (s *AuthStorage) RevokeToken(ctx context.Context, tokenOrTokenID string, us
 // have the link the other way around, and deleting such an access token on time
 // would cascade to its live refresh token.
 func (s *AuthStorage) Cleanup(ctx context.Context) error {
-	if _, err := s.conn.Exec(ctx, "DELETE FROM oauth_requests WHERE created_at < NOW() - interval '1 day'"); err != nil {
+	if err := s.repo.DeleteOldRequests(ctx, s.db.Pool()); err != nil {
 		return err
 	}
-	_, err := s.conn.Exec(ctx, "DELETE FROM oauth_tokens WHERE expires_at < NOW() - make_interval(secs => $1)", refreshTokenLifetime.Seconds())
-	return err
+	return s.repo.DeleteExpiredTokens(ctx, s.db.Pool(), refreshTokenLifetime)
 }
 
 func (s *AuthStorage) SigningKey(ctx context.Context) (op.SigningKey, error) {
@@ -315,15 +299,15 @@ func (s *AuthStorage) KeySet(ctx context.Context) ([]op.Key, error) {
 }
 
 func (s *AuthStorage) getClient(ctx context.Context, clientID string) (*Client, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM oauth_clients WHERE id = $1", clientID)
-	client, err := pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByName[Client])
+	lookup, err := s.repo.Client(ctx, s.db.Pool(), clientID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, oidc.ErrInvalidClient()
-		}
 		return nil, err
 	}
-	return client, nil
+	client, ok := lookup.Get()
+	if !ok {
+		return nil, oidc.ErrInvalidClient()
+	}
+	return &client, nil
 }
 
 // GetClientByClientID loads a Client. The returned Client is never cached and is only used to
@@ -337,19 +321,18 @@ func (s *AuthStorage) GetClientByClientID(ctx context.Context, clientID string) 
 }
 
 func (s *AuthStorage) AuthorizeClientIDSecret(ctx context.Context, clientID string, clientSecret string) error {
-	var secretHash string
-	err := s.conn.QueryRow(ctx, "SELECT secret_hash FROM oauth_clients WHERE id = $1", clientID).Scan(&secretHash)
+	client, err := s.getClient(ctx, clientID)
 	if err != nil {
 		return err
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(secretHash), []byte(clientSecret)); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(client.SecretHash), []byte(clientSecret)); err != nil {
 		return oidc.ErrInvalidClient()
 	}
 	return nil
 }
 
 func (s *AuthStorage) setUserInfo(ctx context.Context, userinfo *oidc.UserInfo, userID int, clientID string, scopes []string) error {
-	lookup, err := s.userRepo.User(ctx, s.conn, kilonova.UserFilter{ID: &userID})
+	lookup, err := s.userRepo.User(ctx, s.db.Pool(), kilonova.UserFilter{ID: &userID})
 	if err != nil {
 		return err
 	}
@@ -419,7 +402,8 @@ func (s *AuthStorage) SetUserinfoFromToken(ctx context.Context, userinfo *oidc.U
 	if err != nil {
 		return fmt.Errorf("invalid token ID: %w", err)
 	}
-	if token.UserID == nil {
+	uid, ok := token.UserID.Get()
+	if !ok {
 		return fmt.Errorf("token has no user ID")
 	}
 
@@ -436,7 +420,7 @@ func (s *AuthStorage) SetUserinfoFromToken(ctx context.Context, userinfo *oidc.U
 	// 		return err
 	// 	}
 	// }
-	return s.setUserInfo(ctx, userinfo, *token.UserID, token.ApplicationID.String(), token.Scopes)
+	return s.setUserInfo(ctx, userinfo, uid, token.ApplicationID.String(), token.Scopes)
 }
 
 func (s *AuthStorage) SetIntrospectionFromToken(ctx context.Context, introspection *oidc.IntrospectionResponse, tokenID string, subject string, clientID string) error {
@@ -448,13 +432,14 @@ func (s *AuthStorage) SetIntrospectionFromToken(ctx context.Context, introspecti
 	if err != nil {
 		return fmt.Errorf("invalid token ID: %w", err)
 	}
-	if token.UserID == nil {
+	uid, ok := token.UserID.Get()
+	if !ok {
 		return fmt.Errorf("token has no user ID")
 	}
 	for _, aud := range token.Audience {
 		if aud == clientID {
 			userInfo := new(oidc.UserInfo)
-			err := s.setUserInfo(ctx, userInfo, *token.UserID, clientID, token.Scopes)
+			err := s.setUserInfo(ctx, userInfo, uid, clientID, token.Scopes)
 			if err != nil {
 				return fmt.Errorf("failed to set user info: %w", err)
 			}
@@ -482,7 +467,7 @@ func (s *AuthStorage) ValidateJWTProfileScopes(ctx context.Context, userID strin
 }
 
 func (s *AuthStorage) Health(ctx context.Context) error {
-	return s.conn.Ping(ctx)
+	return s.db.Pool().Ping(ctx)
 }
 
 // StorageConfig holds the signing key material. The caller owns generating and
@@ -498,7 +483,7 @@ type StorageConfig struct {
 	HostURL *url.URL
 }
 
-func NewAuthStorage(pgx *postgres.DB, conf StorageConfig) (*AuthStorage, error) {
+func NewAuthStorage(db *postgres.DB, repo Repository, conf StorageConfig) (*AuthStorage, error) {
 	if conf.PrivateKey == "" || conf.KeyID == "" {
 		return nil, errors.New("auth storage needs both a private key and a key ID")
 	}
@@ -513,7 +498,8 @@ func NewAuthStorage(pgx *postgres.DB, conf StorageConfig) (*AuthStorage, error) 
 		return nil, fmt.Errorf("invalid RSA private key: %w", err)
 	}
 	return &AuthStorage{
-		conn: pgx.Pool(),
+		db:   db,
+		repo: repo,
 		key:  &signingKey{pkey: key, kid: conf.KeyID},
 
 		defaultLanguage: conf.DefaultLanguage,
@@ -535,9 +521,9 @@ func promptToInternal(oidcPrompt oidc.SpaceDelimitedArray) []string {
 	return prompts
 }
 
-func maxAgeToInternal(createdAt time.Time, maxAge *uint) *time.Time {
+func maxAgeToInternal(createdAt time.Time, maxAge *uint) opt.Option[time.Time] {
 	if maxAge == nil {
-		return nil
+		return opt.None[time.Time]()
 	}
-	return new(createdAt.Add(time.Duration(*maxAge) * time.Second))
+	return opt.Some(createdAt.Add(time.Duration(*maxAge) * time.Second))
 }

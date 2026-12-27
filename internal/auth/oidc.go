@@ -6,6 +6,7 @@ import (
 
 	"uuid"
 
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 	"golang.org/x/text/language"
@@ -14,19 +15,19 @@ import (
 var _ op.AuthRequest = (*Request)(nil)
 
 type Request struct {
-	ID            uuid.UUID         `db:"id"`
-	AuthTime      *time.Time        `db:"auth_time"`
-	ApplicationID uuid.UUID         `db:"application_id"`
-	CallbackURI   string            `db:"callback_uri"`
-	TransferState string            `db:"transfer_state"`
-	UserID        *int              `db:"user_id"`
-	Scopes        []string          `db:"scopes"`
-	ResponseType  oidc.ResponseType `db:"response_type"`
-	ResponseMode  oidc.ResponseMode `db:"response_mode"`
-	Nonce         string            `db:"nonce"`
+	ID            uuid.UUID             `db:"id"`
+	AuthTime      opt.Option[time.Time] `db:"auth_time"`
+	ApplicationID uuid.UUID             `db:"application_id"`
+	CallbackURI   string                `db:"callback_uri"`
+	TransferState string                `db:"transfer_state"`
+	UserID        opt.Option[int]       `db:"user_id"`
+	Scopes        []string              `db:"scopes"`
+	ResponseType  oidc.ResponseType     `db:"response_type"`
+	ResponseMode  oidc.ResponseMode     `db:"response_mode"`
+	Nonce         string                `db:"nonce"`
 
-	RequestDone bool    `db:"request_done"`
-	RequestCode *string `db:"request_code"`
+	RequestDone bool               `db:"request_done"`
+	RequestCode opt.Option[string] `db:"request_code"`
 
 	// CodeChallenge is either:
 	// - empty string - no code challenge
@@ -35,11 +36,11 @@ type Request struct {
 	CodeChallengeMethod oidc.CodeChallengeMethod `db:"code_challenge_method"`
 
 	// These are all meant for the UI, not important to the flow
-	CreatedAt time.Time      `db:"created_at"`
-	Prompt    []string       `db:"prompt"`
-	UILocales []language.Tag `db:"ui_locales"`
-	LoginHint string         `db:"login_hint"`
-	ExpiresAt *time.Time     `db:"expires_at"`
+	CreatedAt time.Time             `db:"created_at"`
+	Prompt    []string              `db:"prompt"`
+	UILocales []language.Tag        `db:"ui_locales"`
+	LoginHint string                `db:"login_hint"`
+	ExpiresAt opt.Option[time.Time] `db:"expires_at"`
 }
 
 func (a *Request) GetID() string {
@@ -62,10 +63,7 @@ func (a *Request) GetAudience() []string {
 }
 
 func (a *Request) GetAuthTime() time.Time {
-	if a.AuthTime == nil {
-		return time.Time{}
-	}
-	return *a.AuthTime
+	return a.AuthTime.Or(time.Time{})
 }
 
 func (a *Request) GetClientID() string {
@@ -111,10 +109,7 @@ func (a *Request) GetState() string {
 }
 
 func (a *Request) GetSubject() string {
-	if a.UserID == nil {
-		return ""
-	}
-	return strconv.Itoa(*a.UserID)
+	return a.UserID.Map(strconv.Itoa).Or("")
 }
 
 func (a *Request) Done() bool {

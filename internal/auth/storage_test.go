@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/KiloProjects/kilonova/internal/auth"
+	"github.com/KiloProjects/kilonova/internal/auth/authpg"
 	"github.com/KiloProjects/kilonova/internal/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -32,7 +33,7 @@ func setup(t *testing.T, schema string) env {
 	conn := testdb.Open(t, schema, 0)
 	key, err := auth.GeneratePrivateKey()
 	require.NoError(t, err)
-	s, err := auth.NewAuthStorage(conn, auth.StorageConfig{
+	s, err := auth.NewAuthStorage(conn, authpg.Repository{}, auth.StorageConfig{
 		PrivateKey: key, KeyID: "kid", HostURL: &url.URL{Scheme: "https", Host: "kn.test"},
 		DefaultLanguage: func(context.Context) string { return "ro" },
 	})
@@ -106,9 +107,20 @@ func TestTokenLifecycle(t *testing.T) {
 	require.NoError(t, s.SaveAuthCode(ctx, req.GetID(), "code1"))
 	_, err := s.AuthRequestByCode(ctx, "code1")
 	require.NoError(t, err)
-	s.exec("UPDATE oauth_requests SET auth_time = NOW() - interval '11 minutes' WHERE id = $1", req.ID)
+	s.exec("UPDATE oauth_requests SET auth_time = NOW() - interval '9 minutes 50 seconds' WHERE id = $1", req.ID)
+	_, err = s.AuthRequestByCode(ctx, "code1")
+	require.NoError(t, err)
+	s.exec("UPDATE oauth_requests SET auth_time = NOW() - interval '10 minutes 10 seconds' WHERE id = $1", req.ID)
 	_, err = s.AuthRequestByCode(ctx, "code1")
 	require.Error(t, err, "stale code")
+
+	// request expiry
+	s.exec("UPDATE oauth_requests SET created_at = NOW() - interval '59 minutes' WHERE id = $1", req.ID)
+	_, err = s.AuthRequestByID(ctx, req.GetID())
+	require.NoError(t, err)
+	s.exec("UPDATE oauth_requests SET created_at = NOW() - interval '61 minutes' WHERE id = $1", req.ID)
+	_, err = s.AuthRequestByID(ctx, req.GetID())
+	require.Error(t, err, "stale request")
 
 	// lone access token
 	lone, exp, err := s.CreateAccessToken(ctx, req)
@@ -121,6 +133,8 @@ func TestTokenLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.WithinDuration(t, time.Now().Add(accessTokenLifetime), exp, time.Second, "expiration is the access token's")
 	require.True(t, alive(a1, auth.TokenTypeAccess))
+	require.Equal(t, 2, s.count("oauth_tokens WHERE token_type = 'access' AND expires_at - created_at = interval '5 minutes'"))
+	require.Equal(t, 1, s.count("oauth_tokens WHERE token_type = 'refresh' AND expires_at - created_at = interval '48 hours'"))
 
 	// rotation with narrowed scopes
 	rr, err := s.TokenRequestByRefreshToken(ctx, r1)
@@ -137,7 +151,8 @@ func TestTokenLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"openid", "api", "offline_access"}, rt.Scopes)
 	require.Equal(t, []string{"pwd"}, rt.AMR)
-	require.NotNil(t, rt.AuthTime)
+	require.True(t, rt.AuthTime.IsSome())
+	require.Equal(t, req.AuthTime, rt.AuthTime, "the login time survives a refresh")
 
 	// reuse of the rotated token
 	before := count()
@@ -309,6 +324,7 @@ func TestClients(t *testing.T) {
 
 	require.NoError(t, s.AuthorizeClientIDSecret(ctx, s.clientID.String(), s.clientSecret))
 	require.ErrorIs(t, s.AuthorizeClientIDSecret(ctx, s.clientID.String(), "wrong"), oidc.ErrInvalidClient())
+	require.ErrorIs(t, s.AuthorizeClientIDSecret(ctx, uuid.NewV7().String(), s.clientSecret), oidc.ErrInvalidClient(), "unknown client")
 
 	alice := 1
 	require.Equal(t, []string{"a", "c"}, names(s.ListClients(ctx, nil)), "newest first")

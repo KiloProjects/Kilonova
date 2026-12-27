@@ -19,6 +19,7 @@ import (
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/internal/auth"
+	"github.com/KiloProjects/kilonova/internal/auth/authpg"
 	"github.com/KiloProjects/kilonova/net/discord"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/sudoapi/mdrenderer"
@@ -161,7 +162,7 @@ func GetBaseAPI(ctx context.Context, pgx *postgres.DB, mgr *datastore.Manager, m
 	if err := base.ensureOIDCKeys(ctx); err != nil {
 		return nil, fmt.Errorf("couldn't set up OIDC keys: %w", err)
 	}
-	authStorage, err := auth.NewAuthStorage(base.pgx, auth.StorageConfig{
+	authStorage, err := auth.NewAuthStorage(base.pgx, authpg.Repository{}, auth.StorageConfig{
 		PrivateKey: flags.AuthRSAPrivateKey.Of(base.flagset),
 		KeyID:      flags.AuthRSAPrivateKeyID.Of(base.flagset),
 

@@ -88,7 +88,7 @@ func (s *API) bearerUser(ctx context.Context, rawToken string) (*kilonova.UserFu
 	if err != nil {
 		return nil, nil, fmt.Errorf("token not found: %w", err)
 	}
-	if token.UserID == nil || userID != *token.UserID {
+	if tokenUser, ok := token.UserID.Get(); !ok || userID != tokenUser {
 		return nil, nil, errors.New("token subject does not match its user")
 	}
 	userFull, err := s.base.UserFull(ctx, userID)
