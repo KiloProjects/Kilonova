@@ -147,7 +147,7 @@ func TestDifficultyPanel(t *testing.T) {
 			{Versus: &kilonova.Problem{ID: 10, Name: "lost"}, Answer: harder},
 		}}))
 	uitest.Contains(t, got, `name="answer" value="-1" required checked`, `name="used_help" value="true" checked`,
-		`name="versus" value="8"`, "&lt;new&gt;", `name="versus_answer" value="1" required checked`,
+		`name="versus" value="8"`, `<a href="/problems/8">&lt;new&gt;</a>`, `name="versus_answer" value="1" required checked`,
 		`hx-delete="/problems/7/difficultyVote"`, `hx-delete="/problems/7/difficultyVote?versus=9"`, `hx-delete="/problems/7/difficultyVote?versus=10"`)
 	require.Equal(t, 3, strings.Count(got, "Save answer"), "none for the comparison that can only be removed")
 	uitest.NotContains(t, got, `difficultyVote?versus=8"`, "<new>", "data-flashname")

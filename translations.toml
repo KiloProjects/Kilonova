@@ -3523,8 +3523,8 @@ en = "How difficult was it?"
 ro = "Cât de dificilă a fost?"
 
 [difficulty.private]
-en = "Optional. Your answers are only used to estimate how difficult problems are."
-ro = "Opțional. Răspunsurile tale sunt folosite doar pentru a estima dificultatea problemelor."
+en = "Answers are used only to estimate problem difficulties."
+ro = "Răspunsurile sunt folosite doar pentru a estima dificultatea problemelor."
 
 [difficulty.question]
 en = "Compared with the problems you usually solve, this one was"
@@ -3551,8 +3551,8 @@ en = "Did you use outside help (ie. an editorial or someone else's solution)?"
 ro = "Ai folosit ajutor din exterior (de ex. un editorial sau soluția altcuiva)?"
 
 [difficulty.compare]
-en = "Compared with %q, this problem was"
-ro = "Față de %q, această problemă a fost"
+en = 'Compared with <a href="/problems/%d">%s</a>, this problem was'
+ro = 'Față de <a href="/problems/%d">%s</a>, această problemă a fost'
 
 [difficulty.save]
 en = "Save answer"

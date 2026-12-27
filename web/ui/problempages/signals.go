@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"html"
 	"strconv"
 
 	"github.com/KiloProjects/kilonova/domain/signals"
@@ -61,7 +62,7 @@ func DifficultyVote(ctx context.Context, q *sudoapi.DifficultyQuestions) Node {
 		),
 		Map(q.Comparisons, func(c sudoapi.DifficultyComparison) Node {
 			return voteForm(ctx, q.ProblemID, opt.Some(c.Versus.ID), c.CanAnswer, c.Answer,
-				answerRadios(ctx, ui.T(ctx, "difficulty.compare", c.Versus.Name), "versus_answer", "difficulty.same", c.Answer),
+				answerRadios(ctx, ui.TRaw(ctx, "difficulty.compare", c.Versus.ID, html.EscapeString(c.Versus.Name)), "versus_answer", "difficulty.same", c.Answer),
 			)
 		}),
 	}

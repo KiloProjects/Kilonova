@@ -70,7 +70,7 @@ func TestRadioGroup(t *testing.T) {
 			Radio(Text("Easier"), h.Name("vote"), h.Value("easier")),
 			Radio(Text("Harder"), h.Name("vote"), h.Value("harder")),
 		))
-		require.True(t, strings.HasPrefix(got, `<fieldset class="my-2"><legend class="form-label">Difficulty</legend>`), got)
+		require.True(t, strings.HasPrefix(got, `<fieldset class="my-2 flex flex-wrap gap-x-6"><legend class="form-label">Difficulty</legend>`), got)
 		require.Equal(t, 2, strings.Count(got, `name="vote"`))
 		require.Equal(t, 2, strings.Count(got, "<label"))
 	})

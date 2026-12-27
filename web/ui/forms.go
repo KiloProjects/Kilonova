@@ -38,9 +38,9 @@ func checkRow(input, label Node) Node {
 	)
 }
 
-// RadioGroup names a set of radios for assistive technology.
+// RadioGroup names a set of radios for assistive technology. They share a line and wrap when it is full.
 func RadioGroup(legend Node, children ...Node) Node {
-	return h.FieldSet(withClass("my-2", []Node{h.Legend(h.Class("form-label"), legend), Group(children)}))
+	return h.FieldSet(withClass("my-2 flex flex-wrap gap-x-6", []Node{h.Legend(h.Class("form-label"), legend), Group(children)}))
 }
 
 // Help is small muted text under a control or a heading.
