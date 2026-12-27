@@ -65,7 +65,7 @@ func (b *StupidSandbox) Close() error {
 
 // getFilePath returns a path to the file location on disk of a box file
 func (b *StupidSandbox) getFilePath(boxpath string) string {
-	return path.Join(b.path, boxpath)
+	return boxFilePath(b.path, boxpath)
 }
 
 func NewStupid(_ context.Context, boxID int, memoryQuota int64, logger *slog.Logger) (eval.Sandbox, error) {

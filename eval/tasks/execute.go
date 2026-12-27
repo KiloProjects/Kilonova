@@ -10,7 +10,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/KiloProjects/kilonova/domain/datastore"
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
@@ -22,10 +21,20 @@ const (
 	managerTimeLimit   = 5
 )
 
+// InvalidScore is the message of a manager or checker whose output is not a score.
+const InvalidScore = "Invalid score"
+
+// stderrPath is where a run that returns its output keeps the standard error.
+const stderrPath = "/box/.stderr"
+
 type BatchResponse struct {
 	Time     float64
 	Memory   int
 	Comments string
+
+	// Only set by a request without an OutputFile. Stats is nil if the program could not be run.
+	Stats          *eval.RunStats
+	Output, Stderr []byte // nil if the file was not created
 }
 
 type BatchRequest struct {
@@ -38,18 +47,25 @@ type BatchRequest struct {
 
 	CodeFilename string
 
-	Lang       language.GraderLang
-	ExecFile   *eval.BucketFile
-	InputFile  *eval.BucketFile
+	Lang     language.GraderLang
+	ExecFile *eval.BucketFile
+
+	// InputFile is the test input. If it is nil, Input is used instead.
+	InputFile *eval.BucketFile
+	Input     []byte
+
+	// OutputFile is where to store the output. If it is nil, the response carries
+	// the output, the standard error and the statistics.
 	OutputFile *eval.BucketFile
+
+	// FileSizeLimit is that of [eval.RunConfig].
+	FileSizeLimit int
 }
 
 // BatchTask runs a compiled submission on one test. ctx is only used for logging.
 func BatchTask(ctx context.Context, memQuota int64, req *BatchRequest, logger *slog.Logger) dispatch.Task[*BatchResponse] {
 	bReq := &eval.Box2Request{
 		InputBucketFiles: map[string]*eval.BucketFile{
-			// Test input
-			"/box/" + req.InputName: req.InputFile,
 			// User executable
 			req.Lang.CompiledName(req.CodeFilename): req.ExecFile,
 		},
@@ -59,13 +75,19 @@ func BatchTask(ctx context.Context, memQuota int64, req *BatchRequest, logger *s
 			MemoryLimit:   req.MemoryLimit,
 			TimeLimit:     req.TimeLimit,
 			WallTimeLimit: 2*req.TimeLimit + 1,
-		},
-
-		OutputBucketFiles: map[string]*eval.BucketFile{
-			"/box/" + req.OutputName: req.OutputFile,
+			FileSizeLimit: req.FileSizeLimit,
 		},
 
 		Command: req.Lang.RunCommand([]string{req.Lang.ExecuteName(req.CodeFilename)}, req.MemoryLimit),
+	}
+
+	setInput(bReq, "/box/"+req.InputName, req.InputFile, req.Input)
+	outputPath := "/box/" + req.OutputName
+	if req.OutputFile != nil {
+		bReq.OutputBucketFiles = map[string]*eval.BucketFile{outputPath: req.OutputFile}
+	} else {
+		bReq.OutputByteFiles = []string{outputPath, stderrPath}
+		bReq.RunConfig.StderrPath = stderrPath
 	}
 
 	// if our specified language is not compiled, then it means that
@@ -91,13 +113,28 @@ func BatchTask(ctx context.Context, memQuota int64, req *BatchRequest, logger *s
 			if err != nil || res.Box == nil {
 				return &BatchResponse{Comments: internalError(ctx, err)}, nil
 			}
+			if req.OutputFile == nil {
+				resp := parseResponse(ctx, res.Box.Stats, logger, req.OutputName)
+				resp.Stats = res.Box.Stats
+				resp.Output, resp.Stderr = res.Box.ByteFiles[outputPath], res.Box.ByteFiles[stderrPath]
+				return &resp, nil
+			}
 			resp := parseResponse(ctx, res.Box.Stats, logger, req.OutputFile.Filename)
-			if resp.Comments == "" && !slices.Contains(res.Box.BucketFiles, "/box/"+req.OutputName) {
+			if resp.Comments == "" && !slices.Contains(res.Box.BucketFiles, outputPath) {
 				resp.Comments = "No output file found"
 			}
 			return &resp, nil
 		},
 	}
+}
+
+// setInput places a test input, stored or given, at boxPath.
+func setInput(req *eval.Box2Request, boxPath string, file *eval.BucketFile, data []byte) {
+	if file != nil {
+		req.InputBucketFiles[boxPath] = file
+		return
+	}
+	req.InputByteFiles = map[string]*eval.ByteFile{boxPath: {Data: data, Mode: 0666}}
 }
 
 // internalError is the verdict of a run that failed. Contestants see it, and an executor's
@@ -125,7 +162,13 @@ type CommunicationRequest struct {
 
 	SubLang     language.GraderLang
 	CheckerLang language.GraderLang
-	TestID      int
+
+	// InputFile is the test input. If it is nil, Input is used instead.
+	InputFile *eval.BucketFile
+	Input     []byte
+
+	// FileSizeLimit is that of [eval.RunConfig], for the manager and every user process.
+	FileSizeLimit int
 
 	CodeFilename    string
 	CheckerFilename string
@@ -137,6 +180,11 @@ type CommunicationResponse struct {
 	BatchResponse
 
 	Score decimal.Decimal
+
+	// The sandboxes behind the merged verdict. Manager is nil if they could not be run.
+	Manager       *eval.RunStats
+	ManagerStderr []byte
+	Users         []*eval.RunStats // in process order
 }
 
 // CommunicationTask runs a submission's processes against the problem's manager on one test.
@@ -144,12 +192,6 @@ type CommunicationResponse struct {
 func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRequest, logger *slog.Logger) dispatch.Task[*CommunicationResponse] {
 	managerReq := &eval.Box2Request{
 		InputBucketFiles: map[string]*eval.BucketFile{
-			// Test input
-			"/box/input.txt": {
-				Bucket:   datastore.BucketTypeTests,
-				Filename: strconv.Itoa(req.TestID) + ".in",
-				Mode:     0666,
-			},
 			// Manager executable
 			req.CheckerLang.CompiledName(req.CheckerFilename): req.GraderFile,
 		},
@@ -162,10 +204,13 @@ func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRe
 
 			MemoryLimit: managerMemoryLimit,
 			TimeLimit:   max(managerTimeLimit, float64(req.NumUserSandboxes)*(req.TimeLimit+1.0)),
+
+			FileSizeLimit: req.FileSizeLimit,
 		},
 
 		OutputByteFiles: []string{"/box/verdict.out", "/box/verdict.err"},
 	}
+	setInput(managerReq, "/box/input.txt", req.InputFile, req.Input)
 	managerReq.RunConfig.WallTimeLimit = managerReq.RunConfig.TimeLimit*2 + 1
 
 	// if our specified language is not compiled, then it means that
@@ -188,6 +233,7 @@ func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRe
 				MemoryLimit:   req.MemoryLimit,
 				TimeLimit:     req.TimeLimit,
 				WallTimeLimit: 2*req.TimeLimit + 1,
+				FileSizeLimit: req.FileSizeLimit,
 			},
 
 			Command: req.SubLang.RunCommand([]string{req.SubLang.ExecuteName(req.CodeFilename)}, req.MemoryLimit),
@@ -216,7 +262,11 @@ func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRe
 			UserMemQuota: memQuota,
 		},
 		Resolve: func(res dispatch.Result, err error) (*CommunicationResponse, error) {
-			return resolveCommunication(ctx, req, res, err, logger), nil
+			resp := resolveCommunication(ctx, req, res, err, logger)
+			if err == nil && res.Box != nil {
+				resp.Manager, resp.ManagerStderr, resp.Users = res.Box.Stats, res.Box.ByteFiles["/box/verdict.err"], res.UserStats
+			}
+			return resp, nil
 		},
 	}
 }
@@ -335,7 +385,7 @@ func ParseStandardManagerOutput(resp *eval.Box2Response) (decimal.Decimal, strin
 
 	floatScore, err := strconv.ParseFloat(strings.TrimSpace(string(stdout)), 64)
 	if err != nil || math.IsInf(floatScore, 0) || math.IsNaN(floatScore) {
-		return decimal.Zero, "Invalid score"
+		return decimal.Zero, InvalidScore
 	}
 
 	output := strings.TrimSpace(string(stderr))

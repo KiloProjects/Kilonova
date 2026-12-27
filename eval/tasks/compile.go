@@ -5,7 +5,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
+	"path"
 	"slices"
+	"strings"
 
 	"github.com/KiloProjects/kilonova/domain/datastore"
 	"github.com/KiloProjects/kilonova/eval"
@@ -18,11 +21,86 @@ const outputPath = "/box/compilation.out"
 type CompileRequest struct {
 	File        *eval.BucketFile
 	CodeFiles   map[string][]byte
+	MainFile    string // the code file that comes first; some compilers name the program after it
 	HeaderFiles map[string][]byte
 	Lang        language.GraderLang
 	Store       *datastore.Manager
 
 	OriginalFilename string
+}
+
+// Program is a source file and the files it is compiled with, by their path in the sandbox.
+type Program struct {
+	Lang     language.GraderLang
+	Filename string
+	Source   []byte
+
+	// Standalone means that Source is the main program. In a problem the graders are, by convention,
+	// where it makes a difference.
+	Standalone bool
+
+	Graders map[string][]byte // compiled together with the source
+	Headers map[string][]byte // only there to be included
+}
+
+// AddGrader adds a file written in lang. It reports false, and adds nothing, if
+// the program's language cannot be compiled together with it.
+func (p *Program) AddGrader(lang language.GraderLang, name string, data []byte) bool {
+	if lang == nil || (lang.InternalName() != p.Lang.InternalName() && !slices.Contains(p.Lang.SimilarLanguages(), lang.InternalName())) {
+		return false
+	}
+	if p.Graders == nil {
+		p.Graders = make(map[string][]byte)
+	}
+	name = strings.Replace(path.Base(name), path.Ext(name), language.FirstExtension(lang), 1)
+	p.Graders[path.Join("/box", name)] = data
+	return true
+}
+
+func (p *Program) AddHeader(name string, data []byte) {
+	if p.Headers == nil {
+		p.Headers = make(map[string][]byte)
+	}
+	p.Headers[path.Join("/box", path.Base(name))] = data
+}
+
+// CompileRequest is the request that compiles the program into file.
+func (p *Program) CompileRequest(file *eval.BucketFile, store *datastore.Manager) *CompileRequest {
+	req := &CompileRequest{
+		File:             file,
+		CodeFiles:        make(map[string][]byte),
+		HeaderFiles:      make(map[string][]byte),
+		Lang:             p.Lang,
+		Store:            store,
+		OriginalFilename: p.Filename,
+	}
+	maps.Copy(req.CodeFiles, p.Graders)
+	maps.Copy(req.HeaderFiles, p.Headers)
+	source := p.Lang.SourceName(p.Filename)
+	req.MainFile = source
+	req.CodeFiles[source] = p.Source
+	switch p.Lang.InternalName() {
+	case "pascal":
+		// The fpc compiler allows only one file as parameter, which uses the others.
+		if p.Standalone {
+			maps.Copy(req.HeaderFiles, p.Graders)
+			req.CodeFiles = map[string][]byte{source: p.Source}
+		} else if len(p.Graders) > 0 {
+			delete(req.CodeFiles, source)
+			req.HeaderFiles[source] = p.Source
+		}
+	case "java":
+		// The main class is that of the first file.
+		if !p.Standalone {
+			for _, name := range slices.Sorted(maps.Keys(p.Graders)) {
+				if bytes.Contains(p.Graders[name], []byte("void main")) {
+					req.MainFile = name
+					break
+				}
+			}
+		}
+	}
+	return req
 }
 
 type CompileResponse struct {
@@ -107,13 +185,11 @@ func compileTask(ctx context.Context, req *CompileRequest) dispatch.Task[*Compil
 	}
 
 	// File environment
-	sourceFiles := []string{}
 	for fName, fData := range req.CodeFiles {
 		bReq.InputByteFiles[fName] = &eval.ByteFile{
 			Data: fData,
 			Mode: 0666,
 		}
-		sourceFiles = append(sourceFiles, fName)
 	}
 	for fName, fData := range req.HeaderFiles {
 		bReq.InputByteFiles[fName] = &eval.ByteFile{
@@ -123,6 +199,15 @@ func compileTask(ctx context.Context, req *CompileRequest) dispatch.Task[*Compil
 	}
 
 	// Init compilation command
+	sourceFiles := slices.SortedFunc(maps.Keys(req.CodeFiles), func(a, b string) int {
+		if a == req.MainFile {
+			return -1
+		}
+		if b == req.MainFile {
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
 	bReq.Command = req.Lang.CompileCommand(sourceFiles)
 
 	return dispatch.Task[*CompileResponse]{

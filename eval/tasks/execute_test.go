@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/KiloProjects/kilonova/eval"
@@ -162,4 +163,43 @@ func TestResolveBatch(t *testing.T) {
 			require.Equal(t, tc.want, resp.Comments)
 		})
 	}
+}
+
+// TestResolveReturnedOutput: without an OutputFile the caller gets everything the run wrote.
+func TestResolveReturnedOutput(t *testing.T) {
+	task := BatchTask(t.Context(), 64, &BatchRequest{
+		InputName: "a.in", OutputName: "a.out", Lang: language.Langs["cpp17"].GraderLang(), Input: []byte("in"), FileSizeLimit: 8,
+	}, slog.New(slog.DiscardHandler))
+	box := task.Request.Box
+	require.Equal(t, "in", string(box.InputByteFiles["/box/a.in"].Data))
+	require.NotContains(t, box.InputBucketFiles, "/box/a.in")
+	require.Empty(t, box.OutputBucketFiles)
+	require.Equal(t, 8, box.RunConfig.FileSizeLimit)
+
+	stats := &eval.RunStats{Status: "RE", ExitCode: 3, Message: "Exited with error status 3"}
+	resp, err := task.Resolve(dispatch.Result{Box: &eval.Box2Response{Stats: stats, ByteFiles: map[string][]byte{"/box/a.out": []byte("out"), box.RunConfig.StderrPath: []byte("err")}}}, nil)
+	require.NoError(t, err)
+	require.Equal(t, &BatchResponse{Comments: stats.Message, Stats: stats, Output: []byte("out"), Stderr: []byte("err")}, resp)
+
+	resp, err = task.Resolve(dispatch.Result{}, errors.New("grader down"))
+	require.NoError(t, err)
+	require.Nil(t, resp.Stats)
+}
+
+func TestResolveCommunicationProcesses(t *testing.T) {
+	lang := language.Langs["cpp17"].GraderLang()
+	task := CommunicationTask(t.Context(), 64, &CommunicationRequest{SubLang: lang, CheckerLang: lang, NumUserSandboxes: 2, Input: []byte("in"), FileSizeLimit: 8}, slog.New(slog.DiscardHandler))
+	boxes := slices.Concat(task.Request.Multibox.UserSandboxConfigs, []*eval.Box2Request{task.Request.Multibox.ManagerSandbox})
+	for _, box := range boxes {
+		require.Equal(t, 8, box.RunConfig.FileSizeLimit)
+	}
+	require.Equal(t, "in", string(boxes[2].InputByteFiles["/box/input.txt"].Data))
+
+	manager, users := &eval.RunStats{Time: 3}, []*eval.RunStats{{Time: 1}, {Status: "TO", Message: "wall"}}
+	resp, err := task.Resolve(dispatch.Result{Box: &eval.Box2Response{Stats: manager, ByteFiles: map[string][]byte{"/box/verdict.err": []byte("why")}}, UserStats: users}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "translate:walltimeout", resp.Comments, "the merged verdict stays")
+	require.Same(t, manager, resp.Manager)
+	require.Equal(t, users, resp.Users)
+	require.Equal(t, "why", string(resp.ManagerStderr))
 }

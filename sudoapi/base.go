@@ -17,6 +17,7 @@ import (
 	"github.com/KiloProjects/kilonova/domain/signals/signalspg"
 	"github.com/KiloProjects/kilonova/domain/user/userpg"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/customrun"
 	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/internal/auth"
 	"github.com/KiloProjects/kilonova/internal/auth/authpg"
@@ -61,6 +62,7 @@ type BaseAPI struct {
 
 	grader  Grader
 	langMgr eval.LanguageManager
+	runs    *customrun.Service // nil without a grader
 
 	logChan chan *logEntry
 

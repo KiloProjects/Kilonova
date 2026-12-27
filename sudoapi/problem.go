@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"strings"
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/db"
@@ -29,6 +30,9 @@ func (s *BaseAPI) Problem(ctx context.Context, id int) (*kilonova.Problem, error
 func (s *BaseAPI) UpdateProblem(ctx context.Context, id int, args kilonova.ProblemUpdate, updater *kilonova.UserBrief) error {
 	if args.Name != nil && *args.Name == "" {
 		return Statusf(400, "Title can't be empty!")
+	}
+	if args.TestName != nil && strings.ContainsAny(*args.TestName, "/\\\x00") {
+		return Statusf(400, "The test name must be a plain file name")
 	}
 	if updater != nil && args.Visible != nil && !updater.IsAdmin() {
 		return Statusf(403, "User can't update visibility!")

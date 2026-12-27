@@ -7,9 +7,16 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 
 	"github.com/KiloProjects/kilonova/eval"
 )
+
+// boxFilePath is where a sandbox with that root keeps boxPath. It never leaves the root: paths
+// can contain names chosen by users, and the files are accessed as root.
+func boxFilePath(root, boxPath string) string {
+	return path.Join(root, path.Join("/", boxPath))
+}
 
 func readFile(p string, w io.Writer) error {
 	f, err := os.Open(p)

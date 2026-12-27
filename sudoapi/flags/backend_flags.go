@@ -81,4 +81,15 @@ var (
 	GraderPreemption     = config.GenFlag("behavior.grader.preemption", true, "Interrupt speculative test runs when a run that is needed finds no free sandbox")
 )
 
+// eval/customrun
+var (
+	CustomRunsEnabled       = config.GenFlag("feature.custom_executions.enabled", false, "Let users run programs in the sandbox without a submission")
+	CustomRunsPerMinute     = config.GenFlag[int]("behavior.custom_executions.user_max_minute", 5, "Custom executions a user can create per minute (0 = no limit)")
+	CustomRunsMaxConcurrent = config.GenFlag[int]("behavior.custom_executions.max_concurrent", 2, "Custom executions compiling or running at the same time")
+	CustomRunsDeadline      = config.GenFlag[int]("behavior.custom_executions.deadline_seconds", 30, "Seconds after its creation when a custom execution expires (ten times this for admins and problem editors)")
+	CustomRunsMaxTime       = config.GenFlag[int]("behavior.custom_executions.max_time_limit", 5, "Largest time limit (seconds) of a custom execution")
+	CustomRunsMaxInputKB    = config.GenFlag[int]("behavior.custom_executions.max_input_kb", 1024, "Largest input (KB) of a custom execution")
+	CustomRunsMaxOutputKB   = config.GenFlag[int]("behavior.custom_executions.max_output_kb", 64, "Largest file (KB) a program can write in a custom execution, its output included")
+)
+
 var TestMaxMemKB = config.GenFlag("eval.test_max_mem_kb", 1048576, "Maximum memory limit (KB) a problem may request per test")

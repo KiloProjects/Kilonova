@@ -1,6 +1,9 @@
 package language
 
-import "cmp"
+import (
+	"cmp"
+	"strings"
+)
 
 // Lang provides the base metadata for an evaluation language.
 // It is safe to be used anywhere, not just the grader.
@@ -68,6 +71,27 @@ func FirstExtension(lang Lang) string {
 		return ".txt"
 	}
 	return lang.Extensions()[0]
+}
+
+// TakesExtraSources tells whether a program in the language can be split over several source files.
+// The other languages compile, or run, a single one.
+func TakesExtraSources(lang GraderLang) bool {
+	switch lang.InternalName() {
+	case "java", "golang", "kotlin", "haskell", "pascal":
+		return true
+	default:
+		return TakesHeaders(lang)
+	}
+}
+
+// TakesHeaders tells whether C headers mean anything to the language.
+func TakesHeaders(lang GraderLang) bool {
+	return lang.InternalName() == "c" || strings.HasPrefix(lang.InternalName(), "cpp")
+}
+
+// TimeLimit is the sandbox time limit (seconds) for a problem limit of problemLimit seconds.
+func TimeLimit(lang GraderLang, problemLimit float64) float64 {
+	return problemLimit * cmp.Or(lang.TimeLimitMultiplier(), 1.0)
 }
 
 // MemoryLimit is the sandbox memory limit (KB) for a problem limit of problemLimit KB.

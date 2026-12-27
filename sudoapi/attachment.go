@@ -14,6 +14,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/eval/language"
+	"github.com/KiloProjects/kilonova/eval/tasks"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/sudoapi/mdrenderer"
 )
@@ -407,6 +408,35 @@ func (s *BaseAPI) ProblemSettings(ctx context.Context, problem *kilonova.Problem
 	}
 
 	return settings, nil
+}
+
+// ProblemProgram is source together with the problem's grader files for its language and header files.
+func (s *BaseAPI) ProblemProgram(ctx context.Context, problem *kilonova.Problem, settings *kilonova.ProblemEvalSettings, lang language.GraderLang, filename string, source []byte) (*tasks.Program, error) {
+	program := &tasks.Program{Lang: lang, Filename: filename, Source: source}
+	if len(settings.GraderFiles)+len(settings.HeaderFiles) == 0 {
+		return program, nil
+	}
+	atts, err := s.ProblemAttachments(ctx, problem.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, att := range atts {
+		isGrader, isHeader := slices.Contains(settings.GraderFiles, att.Name), slices.Contains(settings.HeaderFiles, att.Name)
+		if !isGrader && !isHeader {
+			continue
+		}
+		data, err := s.AttachmentData(ctx, att.ID)
+		if err != nil {
+			return nil, fmt.Errorf("couldn't get grader data: %w", err)
+		}
+		if isGrader {
+			program.AddGrader(s.langMgr.LanguageFromFilename(att.Name), att.Name, data)
+		}
+		if isHeader {
+			program.AddHeader(att.Name, data)
+		}
+	}
+	return program, nil
 }
 
 func canUseRestrictedLanguages(user *kilonova.UserBrief, whitelist []string) bool {

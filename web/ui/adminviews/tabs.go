@@ -22,6 +22,7 @@ func Tabs(ctx context.Context, path string) Node {
 		tab("/admin/debug", "panel.debug"),
 		tab("/admin/user_gen", "user_gen.title"),
 		tab("/admin/contest_gen", "contest_gen.title"),
+		tab("/executions", "executions.title"),
 		tab("/admin/ui", "panel.ui_catalog"),
 		tab("/grader", "panel.grader"),
 	))

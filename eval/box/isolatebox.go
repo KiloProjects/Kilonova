@@ -212,7 +212,7 @@ func (b *IsolateBox) FileExists(fpath string) bool {
 
 // getFilePath returns a path to the file location on disk of a box file
 func (b *IsolateBox) getFilePath(boxpath string) string {
-	return path.Join(b.path, boxpath)
+	return boxFilePath(b.path, boxpath)
 }
 
 func (b *IsolateBox) Close() error {

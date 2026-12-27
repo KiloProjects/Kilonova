@@ -190,6 +190,11 @@ under *Grading* in the admin settings:
 - `behavior.grader.preemption`: whether a run that is needed may interrupt a
   speculative one when no sandbox is free. On by default.
 
+Custom executions (`/api/v2/executions`) run programs without a submission and take
+their sandboxes from the same capacity. They are off by default; their flags are
+under *Custom executions* in the admin settings, and
+`behavior.custom_executions.max_concurrent` bounds how many run at once.
+
 The memory budget is shared by everything that runs at once. A compilation takes
 1 GB of it, so a budget below `1048576` cannot compile anything, and one of 2 GB
 compiles two submissions at a time.

@@ -157,7 +157,7 @@ func (mgr *BoxManager) RunBox3(ctx context.Context, req *eval.Box3Request, memQu
 	}
 	defer mgr.releaseBox(ctx, box)
 
-	if err := mgr.setupSandbox(box, req); err != nil {
+	if err := mgr.setupSandbox(ctx, box, req); err != nil {
 		return nil, err
 	}
 
@@ -276,7 +276,7 @@ func (mgr *BoxManager) RunMultibox3(ctx context.Context, req *eval.Multibox3Requ
 	}
 	defer mgr.releaseBox(ctx, managerBox)
 
-	if err := mgr.setupSandbox(managerBox, req.ManagerSandbox); err != nil {
+	if err := mgr.setupSandbox(ctx, managerBox, req.ManagerSandbox); err != nil {
 		return nil, nil, err
 	}
 
@@ -289,7 +289,7 @@ func (mgr *BoxManager) RunMultibox3(ctx context.Context, req *eval.Multibox3Requ
 		}
 		defer mgr.releaseBox(ctx, userBoxes[i])
 
-		if err := mgr.setupSandbox(userBoxes[i], req.UserSandboxConfigs[i]); err != nil {
+		if err := mgr.setupSandbox(ctx, userBoxes[i], req.UserSandboxConfigs[i]); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -397,8 +397,11 @@ func (mgr *BoxManager) copyScratchFile(box eval.Sandbox, sf eval.ScratchFile) er
 }
 
 // setupSandbox copies the request files into the sandbox.
-func (mgr *BoxManager) setupSandbox(box eval.Sandbox, req *eval.Box3Request) error {
+func (mgr *BoxManager) setupSandbox(ctx context.Context, box eval.Sandbox, req *eval.Box3Request) error {
 	for _, file := range req.InputFiles {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if file.Mode == 0 {
 			file.Mode = 0666
 		}

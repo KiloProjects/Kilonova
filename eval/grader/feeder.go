@@ -13,6 +13,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/customrun"
 	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/sudoapi"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
@@ -256,9 +257,14 @@ func (h *Handler) Start(ctx context.Context, backend *Backend) error {
 	h.base.RegisterGrader(h) // To allow waking from outside grader
 	h.base.RegisterLanguageManager(backend.langs)
 
+	runner := backend.runner(h.base)
+	runs := customrun.New(ctx, runner, h.base.DataStore(), graderLogger, func() int { return flags.CustomRunsMaxConcurrent.Of(h.base.Flagset()) })
+	h.base.RegisterCustomRuns(runs)
+	defer runs.Close()
+
 	slog.InfoContext(ctx, "Connected to eval")
 
-	if err := h.handle(ctx, backend.runner(h.base)); err != nil {
+	if err := h.handle(ctx, runner); err != nil {
 		slog.ErrorContext(ctx, "Handling error", slog.Any("err", err))
 		return err
 	}

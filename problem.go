@@ -70,6 +70,15 @@ type Problem struct {
 	ReviewRequestedBy *int       `json:"review_requested_by"`
 }
 
+// IONames returns the names of the files a program reads its input from and writes its output to.
+// "stdin" and "stdout" are the standard streams.
+func (pb *Problem) IONames() (input, output string) {
+	if pb.ConsoleInput {
+		return "stdin", "stdout"
+	}
+	return pb.TestName + ".in", pb.TestName + ".out"
+}
+
 func (pb *Problem) LogValue() slog.Value {
 	if pb == nil {
 		return slog.Value{}

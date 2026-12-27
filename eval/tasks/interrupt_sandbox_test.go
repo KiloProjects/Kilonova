@@ -87,7 +87,7 @@ func TestSandboxInterrupt(t *testing.T) {
 			}
 			communication := func() (cancel func(), wait func() error) {
 				h := s.unit.Submit(t.Context(), dispatch.Speculative, tasks.CommunicationTask(t.Context(), 0, &tasks.CommunicationRequest{
-					GraderFile: managerFile, SubFile: binary, TestID: 1, MemoryLimit: 512 * 1024, TimeLimit: 20,
+					GraderFile: managerFile, SubFile: binary, InputFile: &eval.BucketFile{Bucket: datastore.BucketTypeTests, Filename: "1.in", Mode: 0666}, MemoryLimit: 512 * 1024, TimeLimit: 20,
 					SubLang: lang, CheckerLang: manager, CodeFilename: lang.DefaultFilename(), CheckerFilename: "manager.cpp", NumUserSandboxes: 1,
 				}, slog.Default()))
 				return h.Cancel, func() error { _, err := h.Wait(t.Context()); return err }

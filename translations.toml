@@ -3530,6 +3530,10 @@ ro = "Anunțuri"
 en = "Hide"
 ro = "Ascunde"
 
+[settings.group.custom_executions]
+en = "Custom executions"
+ro = "Execuții personalizate"
+
 [settings.group.grading]
 en = "Grading"
 ro = "Evaluare"
@@ -3625,3 +3629,115 @@ ro = "Salvat. Aceste întrebări nu mai sunt disponibile pentru această problem
 [action_needs_login]
 en = "You are no longer logged in, so nothing was saved. Log in and try again."
 ro = "Nu mai ești autentificat, așa că nu s-a salvat nimic. Autentifică-te și încearcă din nou."
+
+[executions.title]
+en = "Custom executions"
+ro = "Execuții personalizate"
+
+[executions.disabled]
+en = "Custom executions are switched off on this instance, so nothing will run."
+ro = "Execuțiile personalizate sunt dezactivate pe această instanță, deci nu va rula nimic."
+
+[executions.source]
+en = "Source code"
+ro = "Cod sursă"
+
+[executions.problem]
+en = "Problem ID (optional)"
+ro = "ID-ul problemei (opțional)"
+
+[executions.time_limit]
+en = "Time limit (seconds)"
+ro = "Limită de timp (secunde)"
+
+[executions.memory_limit]
+en = "Memory limit (KB)"
+ro = "Limită de memorie (KB)"
+
+[executions.input_name]
+en = "Input file"
+ro = "Fișier de intrare"
+
+[executions.output_name]
+en = "Output file"
+ro = "Fișier de ieșire"
+
+[executions.files]
+en = "Extra files (sources and headers)"
+ro = "Fișiere suplimentare (surse și headere)"
+
+[executions.communication]
+en = "Communication"
+ro = "Comunicare"
+
+[executions.communication_help]
+en = "Upload a manager to run the program against it. The input goes to the manager."
+ro = "Încarcă un manager pentru a rula programul împreună cu el. Intrarea ajunge la manager."
+
+[executions.manager]
+en = "Manager"
+ro = "Manager"
+
+[executions.processes]
+en = "Processes"
+ro = "Procese"
+
+[executions.stdio]
+en = "Processes use standard input and output (otherwise FIFOs given as arguments)"
+ro = "Procesele folosesc intrarea și ieșirea standard (altfel, FIFO-uri primite ca argumente)"
+
+[executions.run]
+en = "Run"
+ro = "Rulează"
+
+[executions.add_input]
+en = "Add input"
+ro = "Adaugă intrare"
+
+[executions.remove_input]
+en = "Remove last input"
+ro = "Șterge ultima intrare"
+
+[executions.result]
+en = "Execution"
+ro = "Execuție"
+
+[executions.compile]
+en = "Compilation"
+ro = "Compilare"
+
+[executions.manager_compile]
+en = "Manager compilation"
+ro = "Compilarea managerului"
+
+[executions.message]
+en = "Manager message"
+ro = "Mesajul managerului"
+
+[executions.stderr]
+en = "Standard error"
+ro = "Eroare standard"
+
+[executions.program]
+en = "Program"
+ro = "Program"
+
+[executions.process]
+en = "Process"
+ro = "Proces"
+
+[executions.exit_code]
+en = "Exit code"
+ro = "Cod de ieșire"
+
+[executions.signal]
+en = "Signal"
+ro = "Semnal"
+
+[executions.gone]
+en = "This execution can no longer be read."
+ro = "Această execuție nu mai poate fi citită."
+
+[executions.no_output]
+en = "The program did not create its output file."
+ro = "Programul nu și-a creat fișierul de ieșire."

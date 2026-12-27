@@ -71,3 +71,52 @@ func TestResolveVersion(t *testing.T) {
 	_, err = resolve(dispatch.Result{}, errors.New("grader down"))
 	require.Error(t, err)
 }
+
+func TestProgram(t *testing.T) {
+	cpp, c, pascal := language.Langs["cpp20"].GraderLang(), language.Langs["c"].GraderLang(), language.Langs["pascal"].GraderLang()
+	program := &Program{Lang: cpp, Filename: "main.cpp", Source: []byte("source")}
+	require.True(t, program.AddGrader(language.Langs["cpp17"].GraderLang(), "dir/stub.cpp17", []byte("stub")))
+	require.True(t, program.AddGrader(c, "lib.c", []byte("lib")))
+	require.False(t, program.AddGrader(pascal, "stub.pas", nil))
+	require.False(t, program.AddGrader(nil, "notes.txt", nil))
+	program.AddHeader("stub.h", []byte("header"))
+	req := program.CompileRequest(nil, nil)
+	require.Equal(t, map[string][]byte{"/box/main.cpp": []byte("source"), "/box/stub.cpp": []byte("stub"), "/box/lib.c": []byte("lib")}, req.CodeFiles)
+	require.Equal(t, map[string][]byte{"/box/stub.h": []byte("header")}, req.HeaderFiles)
+
+	// fpc compiles one file, which includes the others.
+	program = &Program{Lang: pascal, Filename: "main.pas", Source: []byte("source")}
+	require.Contains(t, program.CompileRequest(nil, nil).CodeFiles, "/box/main.pas")
+	require.True(t, program.AddGrader(pascal, "stub.pas", []byte("stub")))
+	req = program.CompileRequest(nil, nil)
+	require.Equal(t, map[string][]byte{"/box/stub.pas": []byte("stub")}, req.CodeFiles)
+	require.Equal(t, map[string][]byte{"/box/main.pas": []byte("source")}, req.HeaderFiles)
+
+	// Unless the source is the program itself, and the others are its units.
+	program.Standalone = true
+	req = program.CompileRequest(nil, nil)
+	require.Equal(t, map[string][]byte{"/box/main.pas": []byte("source")}, req.CodeFiles)
+	require.Equal(t, map[string][]byte{"/box/stub.pas": []byte("stub")}, req.HeaderFiles)
+}
+
+// TestMainFileComesFirst: Go and Java name the program after the first file.
+func TestMainFileComesFirst(t *testing.T) {
+	command := func(p *Program) []string {
+		return compileTask(t.Context(), p.CompileRequest(&eval.BucketFile{}, nil)).Request.Box.Command
+	}
+	golang, java := language.Langs["golang"].GraderLang(), language.Langs["java"].GraderLang()
+	for range 20 { // the files are in a map
+		p := &Program{Lang: golang, Filename: "main.go", Source: []byte("x")}
+		p.AddGrader(golang, "a.go", nil)
+		p.AddGrader(golang, "z.go", nil)
+		require.Equal(t, []string{"/usr/bin/go", "build", "/box/main.go", "/box/a.go", "/box/z.go"}, command(p))
+
+		p = &Program{Lang: java, Filename: "Solution.java", Source: []byte("class Solution {}")}
+		p.AddGrader(java, "Helper.java", []byte("class Helper {}"))
+		require.Equal(t, "Solution", command(p)[3])
+		p.AddGrader(java, "Grader.java", []byte("class Grader { public static void main(String[] a) {} }"))
+		require.Equal(t, "Grader", command(p)[3], "a problem's grader runs the solution")
+		p.Standalone = true
+		require.Equal(t, "Solution", command(p)[3])
+	}
+}

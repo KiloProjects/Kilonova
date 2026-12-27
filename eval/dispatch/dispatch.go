@@ -159,7 +159,7 @@ func (d *Dispatcher) dequeue(j *job) {
 func (d *Dispatcher) dispatch() {
 	for len(d.queue) > 0 {
 		j := d.queue[0]
-		if err := d.tooLarge(j); err != nil {
+		if err := d.tooLarge(j.cost); err != nil {
 			d.dequeue(j)
 			j.state = finished
 			j.stopWatch()
@@ -182,19 +182,26 @@ func (d *Dispatcher) dispatch() {
 	}
 }
 
-// tooLarge explains why j can never run, or returns nil.
-func (d *Dispatcher) tooLarge(j *job) error {
+// tooLarge explains why a task of that cost can never run, or returns nil.
+func (d *Dispatcher) tooLarge(cost Cost) error {
 	var limit Cost
 	for _, ex := range d.executors {
-		if j.cost.fits(ex.capacity) {
+		if cost.fits(ex.capacity) {
 			return nil
 		}
 		limit = Cost{max(limit.Slots, ex.capacity.Slots), max(limit.MemoryKB, ex.capacity.MemoryKB)}
 	}
-	if j.cost.Slots > limit.Slots {
-		return fmt.Errorf("%w: it needs %d sandboxes, more than the grader's %d", ErrTooLarge, j.cost.Slots, limit.Slots)
+	if cost.Slots > limit.Slots {
+		return fmt.Errorf("%w: it needs %d sandboxes, more than the grader's %d", ErrTooLarge, cost.Slots, limit.Slots)
 	}
-	return fmt.Errorf("%w: it needs %d KB of memory, more than the grader's %d KB", ErrTooLarge, j.cost.MemoryKB, limit.MemoryKB)
+	return fmt.Errorf("%w: it needs %d KB of memory, more than the grader's %d KB", ErrTooLarge, cost.MemoryKB, limit.MemoryKB)
+}
+
+// Check reports, as an [ErrTooLarge], a request that no executor could ever run.
+func (r *Runner) Check(req Request) error {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	return r.d.tooLarge(req.cost())
 }
 
 // preemptFor interrupts speculative tasks to make room for j, which is started by the

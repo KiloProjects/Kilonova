@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -355,6 +356,17 @@ func (s *BaseAPI) LastSubmissionTime(ctx context.Context, filter kilonova.Submis
 	return t, nil
 }
 
+// sourceSizeLimit is how long a user's source code can be, given the limit for most languages.
+func (s *BaseAPI) sourceSizeLimit(author *kilonova.UserBrief, limit int, lang language.Lang) int {
+	if slices.ContainsFunc(flags.SourceSizeWhitelist.Of(s.flagset), func(name string) bool { return strings.EqualFold(name, author.Name) }) {
+		return math.MaxInt
+	}
+	if lang.InternalName() == "lean" {
+		limit *= 10
+	}
+	return limit
+}
+
 // CreateSubmission produces a new submission and also creates the necessary subtests
 func (s *BaseAPI) CreateSubmission(ctx context.Context, author *kilonova.UserFull, problem *kilonova.Problem, code []byte, codeFilename string, lang language.Lang, contestID *int, bypassSubCount bool, extraCode []byte, extraCodeFilename string) (int, error) {
 	if author == nil {
@@ -363,13 +375,8 @@ func (s *BaseAPI) CreateSubmission(ctx context.Context, author *kilonova.UserFul
 	if problem == nil {
 		return -1, Statusf(400, "Invalid submission problem")
 	}
-	sourceSizeMultiplier := 1
-	if lang.InternalName() == "lean" {
-		sourceSizeMultiplier = 10
-	}
-	sizeWhitelisted := slices.ContainsFunc(flags.SourceSizeWhitelist.Of(s.flagset), func(name string) bool { return strings.EqualFold(name, author.Name) })
-	if !sizeWhitelisted && len(code) > problem.SourceSize*sourceSizeMultiplier { // Maximum admitted by problem
-		return -1, Statusf(400, "Code exceeds %d characters", problem.SourceSize*sourceSizeMultiplier)
+	if limit := s.sourceSizeLimit(author.Brief(), problem.SourceSize, lang); len(code) > limit { // Maximum admitted by problem
+		return -1, Statusf(400, "Code exceeds %d characters", limit)
 	}
 	if !s.IsProblemVisible(author.Brief(), problem) {
 		return -1, Statusf(400, "Submitter can't see the problem!")

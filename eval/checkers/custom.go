@@ -81,6 +81,13 @@ func (c *customChecker) compiled(ctx context.Context) bool {
 	return !modtime.Before(c.lastUpdatedAt)
 }
 
+// Program is a checker's or a manager's source with the headers it may use.
+func Program(lang language.GraderLang, filename string, code []byte) *tasks.Program {
+	program := &tasks.Program{Lang: lang, Filename: filename, Source: code}
+	program.AddHeader("testlib.h", testlibFile)
+	return program
+}
+
 // Prepare compiles the checker for the submission
 func (c *customChecker) Prepare(ctx context.Context) (string, error) {
 	checkerPrepareMu.RLock() // the binary has its final modification time only once Prepare is done with it
@@ -107,23 +114,11 @@ func (c *customChecker) Prepare(ctx context.Context) (string, error) {
 		return "Couldn't compile checker", errors.New("unknown checker language")
 	}
 
-	resp, err := tasks.Compile(ctx, c.unit, &tasks.CompileRequest{
-		File: &eval.BucketFile{
-			Bucket:   datastore.BucketTypeCheckers,
-			Filename: fmt.Sprintf("%d.bin", c.pb.ID),
-			Mode:     0777,
-		},
-		CodeFiles: map[string][]byte{
-			lang.SourceName(c.filename): c.code,
-		}, HeaderFiles: map[string][]byte{
-			"/box/testlib.h": testlibFile,
-		},
-		Lang: lang,
-
-		OriginalFilename: c.filename,
-
-		Store: c.store,
-	}, c.Logger)
+	resp, err := tasks.Compile(ctx, c.unit, Program(lang, c.filename, c.code).CompileRequest(&eval.BucketFile{
+		Bucket:   datastore.BucketTypeCheckers,
+		Filename: fmt.Sprintf("%d.bin", c.pb.ID),
+		Mode:     0777,
+	}, c.store), c.Logger)
 	if err != nil {
 		return "Couldn't compile checker", err
 	}

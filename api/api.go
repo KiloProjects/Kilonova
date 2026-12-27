@@ -125,6 +125,8 @@ func (s *API) HandlerV2() http.Handler {
 		Middlewares: huma.Middlewares{s.MustBeAuthedV2(problemsGroup)},
 	}, s.createSubmissionV2)
 
+	s.registerExecutionOps(api, problemsGroup)
+
 	contestsGroup := huma.NewGroup(api, "/contests")
 	contestsGroup.UseMiddleware(s.validateContestIDv2(contestsGroup))
 	contestsGroup.UseSimpleModifier(func(o *huma.Operation) {

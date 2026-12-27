@@ -1,12 +1,10 @@
 package grader
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,64 +58,15 @@ func (sh *submissionHandler) getFilename() string {
 }
 
 func (sh *submissionHandler) genSubCompileRequest(ctx context.Context) (*tasks.CompileRequest, error) {
-	req := &tasks.CompileRequest{
-		File: &eval.BucketFile{
-			Bucket:   datastore.BucketTypeCompiles,
-			Filename: fmt.Sprintf("%d.bin", sh.sub.ID),
-			Mode:     0777,
-		},
-		Lang:        sh.lang,
-		CodeFiles:   make(map[string][]byte),
-		HeaderFiles: make(map[string][]byte),
-
-		OriginalFilename: sh.getFilename(),
-
-		Store: sh.base.DataStore(),
-	}
-	atts, err := sh.base.ProblemAttachments(ctx, sh.pb.ID)
+	program, err := sh.base.ProblemProgram(ctx, sh.pb, sh.settings, sh.lang, sh.getFilename(), sh.getCode())
 	if err != nil {
 		return nil, err
 	}
-
-	for _, codeFile := range sh.settings.GraderFiles {
-		lang := sh.langMgr.LanguageFromFilename(codeFile)
-		if lang == nil || (lang.InternalName() != sh.lang.InternalName() && !slices.Contains(sh.lang.SimilarLanguages(), lang.InternalName())) {
-			continue
-		}
-		for _, att := range atts {
-			if att.Name == codeFile {
-				data, err := sh.base.AttachmentData(ctx, att.ID)
-				if err != nil {
-					slog.WarnContext(ctx, "Couldn't get attachment data", slog.Any("err", err))
-					return nil, errors.New("couldn't get grader data")
-				}
-				name := strings.Replace(path.Base(att.Name), path.Ext(att.Name), language.FirstExtension(lang), 1)
-				req.CodeFiles[path.Join("/box", name)] = data
-			}
-		}
-	}
-	subCode := sh.getCode()
-	if len(sh.settings.GraderFiles) > 0 && sh.sub.Language == "pascal" {
-		// In interactive problems, include the source code as header
-		// Apparently the fpc compiler allows only one file as parameter, this should solve it
-		req.HeaderFiles[sh.lang.SourceName(sh.getFilename())] = subCode
-	} else {
-		// But by default it should be a code file
-		req.CodeFiles[sh.lang.SourceName(sh.getFilename())] = subCode
-	}
-	for _, headerFile := range sh.settings.HeaderFiles {
-		for _, att := range atts {
-			if att.Name == headerFile {
-				data, err := sh.base.AttachmentData(ctx, att.ID)
-				if err != nil {
-					slog.WarnContext(ctx, "Couldn't get attachment data", slog.Any("err", err))
-					return nil, errors.New("couldn't get grader data")
-				}
-				req.HeaderFiles[path.Join("/box", path.Base(att.Name))] = data
-			}
-		}
-	}
-	return req, nil
+	return program.CompileRequest(&eval.BucketFile{
+		Bucket:   datastore.BucketTypeCompiles,
+		Filename: fmt.Sprintf("%d.bin", sh.sub.ID),
+		Mode:     0777,
+	}, sh.base.DataStore()), nil
 }
 
 func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, unit *dispatch.Unit, langMgr eval.LanguageManager, sub *kilonova.Submission) error {
@@ -489,6 +438,7 @@ type subtestOutput struct {
 
 func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, chain *dispatch.Chain, checker checkers.Checker, subTest *kilonova.SubTest) (*subtestOutput, error) {
 	memoryLimit := language.MemoryLimit(sh.lang, sh.pb.MemoryLimit)
+	inputName, outputName := sh.pb.IONames()
 
 	execRequest := &tasks.BatchRequest{
 		ExecFile: &eval.BucketFile{
@@ -501,10 +451,10 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, chain *disp
 			Filename: strconv.Itoa(subTest.ID),
 			Mode:     0644,
 		},
-		InputName:   sh.pb.TestName + ".in",
-		OutputName:  sh.pb.TestName + ".out",
+		InputName:   inputName,
+		OutputName:  outputName,
 		MemoryLimit: memoryLimit,
-		TimeLimit:   sh.pb.TimeLimit * cmp.Or(sh.lang.TimeLimitMultiplier(), 1.0),
+		TimeLimit:   language.TimeLimit(sh.lang, sh.pb.TimeLimit),
 		Lang:        sh.lang,
 		InputFile: &eval.BucketFile{
 			Bucket:   datastore.BucketTypeTests,
@@ -513,10 +463,6 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, chain *disp
 		},
 
 		CodeFilename: sh.getFilename(),
-	}
-	if sh.pb.ConsoleInput {
-		execRequest.InputName = "stdin"
-		execRequest.OutputName = "stdout"
 	}
 
 	graderLogger.InfoContext(ctx, "Executing batch subtest", slog.Any("output_file", execRequest.OutputFile), slog.Any("sub_file", execRequest.InputFile))
@@ -568,7 +514,7 @@ func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, cha
 		UseStdin: sh.pb.ConsoleInput,
 
 		MemoryLimit: language.MemoryLimit(sh.lang, sh.pb.MemoryLimit),
-		TimeLimit:   sh.pb.TimeLimit * cmp.Or(sh.lang.TimeLimitMultiplier(), 1.0),
+		TimeLimit:   language.TimeLimit(sh.lang, sh.pb.TimeLimit),
 
 		SubLang:     sh.lang,
 		CheckerLang: checker.Language(),
@@ -576,7 +522,11 @@ func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, cha
 		CodeFilename:    sh.getFilename(),
 		CheckerFilename: checker.CodeFilename(),
 
-		TestID:           *subTest.TestID,
+		InputFile: &eval.BucketFile{
+			Bucket:   datastore.BucketTypeTests,
+			Filename: strconv.Itoa(*subTest.TestID) + ".in",
+			Mode:     0666,
+		},
 		NumUserSandboxes: int64(sh.pb.CommunicationProcesses),
 	}
 
