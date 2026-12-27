@@ -31,7 +31,7 @@ func TestLookupStatus(t *testing.T) {
 		INSERT INTO tests (id, score, problem_id, visible_id) VALUES (1, 10, 1, 1)`)
 	during := func() {}
 	handler := New(e.Base, fakeLLM{func() { during() }}).HandlerV1()
-	do := func(status int, method, path, body, want string) {
+	do := func(status int, method, path, body, want string) string {
 		t.Helper()
 		r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 		if body != "" {
@@ -42,6 +42,7 @@ func TestLookupStatus(t *testing.T) {
 		require.Equal(t, status, w.Code, "%s", w.Body)
 		require.Contains(t, w.Body.String(), want)
 		require.NotContains(t, w.Body.String(), "%!w")
+		return w.Body.String()
 	}
 
 	do(404, "GET", "/tags/getByID?id=99", "", "tag not found")
@@ -51,11 +52,14 @@ func TestLookupStatus(t *testing.T) {
 	const subtask = `{"visible_id": 1, "score": 10, "tests": [1]}`
 	do(200, "POST", "/problem/1/update/addSubTask", subtask, "")
 	do(400, "POST", "/problem/1/update/addSubTask", subtask, "already exists")
-	// Lookups fail from here on while inserts work: scanning rejects a column it does not know.
-	e.Exec("ALTER TABLE subtasks ADD COLUMN unknown int")
+	do(400, "POST", "/problem/1/update/addSubTask", `{"visible_id": 5, "score": 10, "tests": [1, 99]}`, "does not exist")
+	do(400, "POST", "/problem/2/update/addSubTask", `{"visible_id": 5, "score": 10, "tests": [1]}`, "does not belong")
+	do(400, "POST", "/problem/1/update/updateSubTask", `{"subtask_id": 1, "score": 10, "tests": [99]}`, "does not exist")
+	require.Equal(t, 1, e.Count("subtasks"))
+	e.BreakReads("subtasks")
 	do(500, "POST", "/problem/1/update/addSubTask", strings.Replace(subtask, "1", "2", 1), "Couldn't check for an existing subtask")
 	do(500, "POST", "/problem/1/update/updateSubTask", `{"subtask_id": 1}`, "Couldn't get subtask")
-	require.Equal(t, 1, e.Count("subtasks"), "a failed lookup must not create a subtask")
+	require.Equal(t, 1, e.Count("subtasks_real"), "a failed lookup must not create a subtask")
 
 	during = func() { e.Exec("ALTER TABLE attachments RENAME COLUMN execable TO moved") }
 	for path, body := range map[string]string{"translateStatement": "", "transcribeStatement": `{"filename": "statement-ro.pdf"}`} {
@@ -64,6 +68,10 @@ func TestLookupStatus(t *testing.T) {
 		e.Exec("ALTER TABLE attachments RENAME COLUMN moved TO execable")
 	}
 	during = func() {}
+	e.Exec("ALTER TABLE attachments ADD CONSTRAINT refuse CHECK (name <> 'statement-en-llm.md')")
+	body := do(500, "POST", "/problem/1/update/translateStatement", "", "couldn't create attachment")
+	require.NotContains(t, body, "success", "one answer only")
+	e.Exec("ALTER TABLE attachments DROP CONSTRAINT refuse")
 	do(200, "POST", "/problem/1/update/translateStatement", "", "Created translation")
 	do(200, "POST", "/problem/1/update/translateStatement", "", "Updated translation")
 	do(200, "POST", "/problem/1/update/transcribeStatement", `{"filename": "statement-ro.pdf"}`, "Created transcription")

@@ -67,6 +67,14 @@ func (e *Env) Exec(query string, args ...any) {
 	require.NoError(e, err)
 }
 
+// BreakReads makes every SELECT from table fail from now on, while inserts keep working. The
+// rows stay readable in table_real.
+func (e *Env) BreakReads(table string) {
+	e.Helper()
+	e.Exec("ALTER TABLE " + table + " RENAME TO " + table + "_real")
+	e.Exec("CREATE VIEW " + table + " AS SELECT * FROM " + table + "_real WHERE 1/0 = 1")
+}
+
 // Count is SELECT COUNT(*) FROM query.
 func (e *Env) Count(query string, args ...any) (n int) {
 	e.Helper()

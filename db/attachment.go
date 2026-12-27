@@ -28,12 +28,24 @@ func (s *DB) createAttachment(ctx context.Context, att *kilonova.Attachment, dat
 	return id, nil
 }
 
+// checkNameFree returns ErrAttachmentExists if an attachment matches filter.
+func (s *DB) checkNameFree(ctx context.Context, filter *kilonova.AttachmentFilter) error {
+	existing, err := s.Attachment(ctx, filter)
+	if err != nil {
+		return err
+	}
+	if _, taken := existing.Get(); taken {
+		return kilonova.ErrAttachmentExists
+	}
+	return nil
+}
+
 func (s *DB) CreateProblemAttachment(ctx context.Context, att *kilonova.Attachment, problemID int, data []byte, authorID *int) error {
 	if problemID == 0 {
 		return kilonova.ErrMissingRequired
 	}
-	if _, err := s.Attachments(ctx, &kilonova.AttachmentFilter{ProblemID: &problemID, Name: &att.Name}); err != nil {
-		return kilonova.ErrAttachmentExists
+	if err := s.checkNameFree(ctx, &kilonova.AttachmentFilter{ProblemID: &problemID, Name: &att.Name}); err != nil {
+		return err
 	}
 
 	id, err := s.createAttachment(ctx, att, data, authorID)
@@ -54,8 +66,8 @@ func (s *DB) CreateBlogPostAttachment(ctx context.Context, att *kilonova.Attachm
 	if postID == 0 {
 		return kilonova.ErrMissingRequired
 	}
-	if _, err := s.Attachments(ctx, &kilonova.AttachmentFilter{BlogPostID: &postID, Name: &att.Name}); err != nil {
-		return kilonova.ErrAttachmentExists
+	if err := s.checkNameFree(ctx, &kilonova.AttachmentFilter{BlogPostID: &postID, Name: &att.Name}); err != nil {
+		return err
 	}
 
 	id, err := s.createAttachment(ctx, att, data, authorID)

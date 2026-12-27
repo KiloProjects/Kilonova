@@ -458,6 +458,7 @@ func (s *API) translateProblemStatement() http.HandlerFunc {
 				err = s.base.CreateProblemAttachment(r.Context(), att2, util.Problem(r).ID, strings.NewReader(output), &user.UserBrief(r).ID)
 				if err != nil {
 					statusError(w, err)
+					return
 				}
 				returnData(w, "Created translation")
 				return

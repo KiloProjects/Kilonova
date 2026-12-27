@@ -309,13 +309,11 @@ func (rt *Web) TestIDValidator() func(next http.Handler) http.Handler {
 				return
 			}
 			test, err := rt.base.Test(r.Context(), testID)
-			if err != nil {
-				slog.WarnContext(r.Context(), "Couldn't get test", slog.Any("err", err))
-				rt.statusPage(w, r, 500, "")
-				return
-			}
-			if test == nil {
+			if errors.Is(err, kilonova.ErrNotFound) {
 				rt.statusPage(w, r, 404, "Testul nu există")
+				return
+			} else if err != nil {
+				rt.statusPage(w, r, 500, "")
 				return
 			}
 			if test.ProblemID != util.Problem(r).ID {
@@ -336,12 +334,11 @@ func (rt *Web) SubTaskValidator() func(next http.Handler) http.Handler {
 				return
 			}
 			subtask, err := rt.base.SubTask(r.Context(), subtaskID)
-			if err != nil {
-				rt.statusPage(w, r, 500, "")
-				return
-			}
-			if subtask == nil {
+			if errors.Is(err, kilonova.ErrNotFound) {
 				rt.statusPage(w, r, 404, "SubTask-ul nu există")
+				return
+			} else if err != nil {
+				rt.statusPage(w, r, 500, "")
 				return
 			}
 			if subtask.ProblemID != util.Problem(r).ID {

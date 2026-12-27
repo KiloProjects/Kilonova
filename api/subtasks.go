@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -9,6 +10,22 @@ import (
 	"github.com/davecgh/go-spew/spew"
 	"github.com/shopspring/decimal"
 )
+
+// checkSubTaskTests makes sure that every test exists and belongs to the problem.
+func (s *API) checkSubTaskTests(ctx context.Context, problemID int, testIDs []int) error {
+	for _, id := range testIDs {
+		test, err := s.base.Test(ctx, id)
+		if errors.Is(err, kilonova.ErrNotFound) {
+			return kilonova.Statusf(400, "One of the tests does not exist")
+		} else if err != nil {
+			return kilonova.Statusf(500, "couldn't check the subtask's tests")
+		}
+		if test.ProblemID != problemID {
+			return kilonova.Statusf(400, "One of the tests does not belong to the same problem as subtask")
+		}
+	}
+	return nil
+}
 
 func (s *API) createSubTask(w http.ResponseWriter, r *http.Request) {
 	var args struct {
@@ -34,23 +51,16 @@ func (s *API) createSubTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	realIDs := []int{}
-	for _, id := range args.Tests {
-		test, err := s.base.Test(r.Context(), id)
-		if err != nil {
-			continue
-		}
-		if test.ProblemID != util.Problem(r).ID {
-			continue
-		}
-		realIDs = append(realIDs, test.ID)
+	if err := s.checkSubTaskTests(r.Context(), util.Problem(r).ID, args.Tests); err != nil {
+		statusError(w, err)
+		return
 	}
 
 	stk := kilonova.SubTask{
 		ProblemID: util.Problem(r).ID,
 		VisibleID: args.VisibleID,
 		Score:     decimal.NewFromInt(int64(args.Score)),
-		Tests:     realIDs,
+		Tests:     args.Tests,
 	}
 
 	if err := s.base.CreateSubTask(r.Context(), &stk); err != nil {
@@ -104,21 +114,12 @@ func (s *API) updateSubTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if args.Tests != nil {
-		newIDs := make([]int, 0, len(args.Tests))
-		for _, id := range args.Tests {
-			test, err := s.base.Test(r.Context(), id)
-			if err != nil {
-				errorData(w, "One of the tests does not exist", 400)
-				return
-			}
-			if test.ProblemID != stk.ProblemID {
-				errorData(w, "One of the tests does not belong to the same problem as subtask", 400)
-				return
-			}
-			newIDs = append(newIDs, test.ID)
+		if err := s.checkSubTaskTests(r.Context(), stk.ProblemID, args.Tests); err != nil {
+			statusError(w, err)
+			return
 		}
 
-		if err := s.base.UpdateSubTaskTests(r.Context(), stk.ID, newIDs); err != nil {
+		if err := s.base.UpdateSubTaskTests(r.Context(), stk.ID, args.Tests); err != nil {
 			statusError(w, err)
 			return
 		}
