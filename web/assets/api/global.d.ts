@@ -27,6 +27,7 @@ declare global {
 		source_size: number;
 		console_input: boolean;
 		scoring_strategy: "sum_subtasks" | "max_submission" | "acm-icpc";
+		skip_failed_subtasks: boolean;
 		score_precision: number;
 		published_at?: string;
 

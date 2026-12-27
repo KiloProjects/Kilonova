@@ -42,7 +42,7 @@ func (s *timedSched) RunMultibox3(_ context.Context, req *eval.Multibox3Request,
 
 type acceptingChecker struct{ checkers.Checker }
 
-func (acceptingChecker) RunChecker(context.Context, int, int) (string, decimal.Decimal) {
+func (acceptingChecker) RunChecker(context.Context, *dispatch.Chain, int, int) (string, decimal.Decimal) {
 	return checkers.CorrectOut, decimal.NewFromInt(100)
 }
 func (acceptingChecker) Language() language.GraderLang { return language.Langs["cpp17"].GraderLang() }
@@ -81,9 +81,9 @@ func TestLanguageLimits(t *testing.T) {
 			}
 			subTest := &kilonova.SubTest{ID: 1, TestID: new(1)}
 
-			batch, err := sh.handleBatchSubTest(t.Context(), acceptingChecker{}, subTest)
+			batch, err := sh.handleBatchSubTest(t.Context(), sh.unit.Chain(dispatch.Needed), acceptingChecker{}, subTest)
 			require.NoError(t, err)
-			comm, err := sh.handleCommunicationSubTest(t.Context(), acceptingChecker{}, subTest)
+			comm, err := sh.handleCommunicationSubTest(t.Context(), sh.unit.Chain(dispatch.Needed), acceptingChecker{}, subTest)
 			require.NoError(t, err)
 			for _, out := range []*subtestOutput{batch, comm} {
 				require.Equal(t, tc.wantTime, out.Time)

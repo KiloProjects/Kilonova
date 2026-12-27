@@ -14,6 +14,7 @@
             source_credits: document.getElementById("sourceCredits").value,
             console_input: document.getElementById("consoleInput").checked,
             scoring_strategy: document.getElementById("scoring_strategy").value,
+            skip_failed_subtasks: document.getElementById("skipFailedSubtasks").checked,
             test_name: document.getElementById("testName").value,
             memory_limit: Math.trunc(parseFloat(document.getElementById("memoryLimit").value) * 1024),
             time_limit: parseFloat(document.getElementById("timeLimit").value || "0"),

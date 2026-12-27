@@ -255,7 +255,7 @@ func testRow(ctx context.Context, params testTableParams, st *kilonova.SubTest) 
 			}
 			return Td(Text(strings.Join(ids, ", ")))
 		}),
-		If(params.ProblemEditor, Td(A(Href(fmt.Sprintf("/assets/subtest/%d", st.ID)), ui.T(ctx, "output")))),
+		If(params.ProblemEditor, Td(If(!st.Skipped, A(Href(fmt.Sprintf("/assets/subtest/%d", st.ID)), ui.T(ctx, "output"))))),
 	)
 }
 

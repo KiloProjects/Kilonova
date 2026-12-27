@@ -18,8 +18,10 @@ import (
 	"github.com/KiloProjects/kilonova/eval/checkers"
 	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
+	"github.com/KiloProjects/kilonova/eval/plan"
 	"github.com/KiloProjects/kilonova/eval/tasks"
 	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/KiloProjects/kilonova/util/slicealg"
 	"github.com/davecgh/go-spew/spew"
 	"github.com/shopspring/decimal"
 )
@@ -204,26 +206,9 @@ func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, unit *dispatc
 		return fmt.Errorf("could not fetch subtests: %w", err)
 	}
 
-	// TODO: Go through tests in topological sort
-	// if _, err := sh.buildRunGraph(ctx, subTests); err != nil {
-	//	slog.WarnContext(ctx, "Error building experimental run graph", slog.Any("err", err))
-	// }
-
-	// TODO: This is shit.
-	// It is basically 2 implementations for ~ the same thing. It could be merged neater
-	switch sub.SubmissionType {
-	case kilonova.EvalTypeClassic:
-		if err := sh.handleClassicSubmission(ctx, checker, subTests); err != nil {
-			slog.WarnContext(ctx, "Couldn't deal with classic submission", slog.Any("err", err))
-			return err
-		}
-	case kilonova.EvalTypeICPC:
-		if err := sh.handleICPCSubmission(ctx, checker, subTests); err != nil {
-			slog.WarnContext(ctx, "Couldn't deal with ICPC submission", slog.Any("err", err))
-			return err
-		}
-	default:
-		return fmt.Errorf("invalid eval type")
+	if err := sh.evaluate(ctx, checker, subTests); err != nil {
+		slog.WarnContext(ctx, "Couldn't evaluate submission", slog.Any("err", err))
+		return err
 	}
 
 	if err := base.DataStore().Compilations().RemoveFile(fmt.Sprintf("%d.bin", sub.ID)); err != nil {
@@ -236,68 +221,168 @@ func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, unit *dispatc
 	return nil
 }
 
-func (sh *submissionHandler) handleClassicSubmission(ctx context.Context, checker checkers.Checker, subTests []*kilonova.SubTest) error {
+func (sh *submissionHandler) evaluate(ctx context.Context, checker checkers.Checker, subTests []*kilonova.SubTest) error {
+	planner, err := sh.planner(ctx, checker, subTests)
+	if err != nil {
+		return err
+	}
+	outcomes, err := sh.runTests(ctx, checker, planner, subTests)
+	if err != nil {
+		return err
+	}
+	if sh.sub.SubmissionType == kilonova.EvalTypeICPC {
+		return sh.finishICPC(ctx, subTests, outcomes)
+	}
+	return sh.scoreTests(ctx)
+}
+
+func (sh *submissionHandler) planner(ctx context.Context, checker checkers.Checker, subTests []*kilonova.SubTest) (*plan.Planner, error) {
+	tests := slicealg.Map(subTests, func(st *kilonova.SubTest) int { return st.ID })
+	switch sh.sub.SubmissionType {
+	case kilonova.EvalTypeICPC:
+		return plan.ICPC(tests, sh.canSpeculate(checker)), nil
+	case kilonova.EvalTypeClassic:
+		if !sh.pb.SkipFailedSubtasks {
+			return plan.Classic(tests), nil
+		}
+		subTasks, err := sh.base.SubmissionSubTasks(ctx, sh.sub.ID)
+		if err != nil {
+			return nil, fmt.Errorf("couldn't get submission subtasks: %w", err)
+		}
+		if len(subTasks) == 0 {
+			return plan.Classic(tests), nil
+		}
+		if slices.Contains(subTasks, nil) { // its tests could not be read
+			return nil, errors.New("couldn't get the tests of a subtask")
+		}
+		groups := slicealg.Map(subTasks, func(stk *kilonova.SubmissionSubTask) []int { return stk.Subtests })
+		return plan.Subtasks(tests, groups, sh.canSpeculate(checker)), nil
+	default:
+		return nil, errors.New("invalid eval type")
+	}
+}
+
+// canSpeculate tells whether everything that runs for a test can be interrupted cleanly.
+func (sh *submissionHandler) canSpeculate(checker checkers.Checker) bool {
+	switch sh.pb.TaskType {
+	case kilonova.TaskTypeBatch, kilonova.TaskTypeCommunication: // both verified by TestSandboxInterrupt
+	default:
+		return false
+	}
+	helper := checker.Language() // the manager's, in a communication problem
+	return sh.lang.Interruptible() && (helper == nil || helper.Interruptible())
+}
+
+// testRun is a test that was requested. out is set once it is done.
+type testRun struct {
+	chain  *dispatch.Chain
+	cancel context.CancelFunc
+	out    *subtestOutput
+}
+
+// runTests runs what the planner asks for and stores every test as soon as it is decided.
+// It returns the outcomes of the tests that count, by subtest ID.
+func (sh *submissionHandler) runTests(ctx context.Context, checker checkers.Checker, planner *plan.Planner, subTests []*kilonova.SubTest) (map[int]*subtestOutput, error) {
+	byID := make(map[int]*kilonova.SubTest, len(subTests))
+	for _, st := range subTests {
+		byID[st.ID] = st
+	}
+
+	runCtx, cancelAll := context.WithCancel(ctx)
 	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancelAll()
 
-	for _, subTest := range subTests {
-
-		wg.Go(func() {
-			_, _, err := sh.handleSubTest(ctx, checker, subTest)
-			if err != nil {
-				slog.WarnContext(ctx, "Error handling subtest", slog.Any("err", err))
+	runs := make(map[int]*testRun) // without the skipped ones
+	done := make(chan int, len(subTests))
+	request := func(id int, tier dispatch.Tier) {
+		if run, ok := runs[id]; ok {
+			if tier == dispatch.Needed {
+				run.chain.Promote()
 			}
+			return
+		}
+		testCtx, cancel := context.WithCancel(runCtx)
+		run := &testRun{chain: sh.unit.Chain(tier), cancel: cancel}
+		runs[id] = run
+		wg.Go(func() {
+			defer cancel()
+			out, err := sh.handleSubTest(testCtx, run.chain, checker, byID[id])
+			if err != nil {
+				if testCtx.Err() == nil {
+					slog.WarnContext(ctx, "Error handling subtest", slog.Any("err", err))
+				}
+				// A test that was not evaluated is not a passed one.
+				out = &subtestOutput{Comments: checkers.ErrOut}
+			}
+			run.out = out
+			done <- id
 		})
 	}
 
-	wg.Wait()
+	outcomes := make(map[int]*subtestOutput)
+	for {
+		counted, skipped := planner.Decide()
+		for _, id := range skipped {
+			if run, ok := runs[id]; ok {
+				run.cancel()
+				delete(runs, id)
+			}
+		}
+		needed, speculative := planner.Wanted()
+		for _, id := range needed {
+			request(id, dispatch.Needed)
+		}
+		for _, id := range speculative {
+			request(id, dispatch.Speculative)
+		}
 
-	if err := sh.scoreTests(ctx); err != nil {
-		slog.WarnContext(ctx, "Couldn't score test", slog.Any("err", err))
-		return err
-	}
-
-	return nil
-}
-
-func (sh *submissionHandler) handleICPCSubmission(ctx context.Context, checker checkers.Checker, subTests []*kilonova.SubTest) error {
-	var failed bool
-	var upd kilonova.SubmissionUpdate
-	upd.Status = kilonova.StatusFinished
-
-	for _, subTest := range subTests {
-		if failed {
-			if err := sh.base.UpdateSubTest(ctx, subTest.ID, kilonova.SubTestUpdate{
-				Done: new(true), Skipped: new(true),
-				Verdict: new(skippedVerdict),
+		for _, id := range counted {
+			out := runs[id].out
+			if err := sh.base.UpdateSubTest(ctx, id, kilonova.SubTestUpdate{
+				Memory: &out.Memory, Percentage: &out.Score, Time: &out.Time, Verdict: &out.Comments, Done: new(true),
+			}); err != nil {
+				slog.WarnContext(ctx, "Couldn't store subtest", slog.Any("err", err))
+				out = &subtestOutput{Comments: checkers.ErrOut}
+			}
+			outcomes[id] = out
+		}
+		for _, id := range skipped {
+			if err := sh.base.UpdateSubTest(ctx, id, kilonova.SubTestUpdate{
+				Done: new(true), Skipped: new(true), Verdict: new(skippedVerdict),
 			}); err != nil {
 				slog.WarnContext(ctx, "Couldn't update skipped subtest", slog.Any("err", err))
 			}
-			continue
 		}
-		score, verdict, err := sh.handleSubTest(ctx, checker, subTest)
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if len(needed) == 0 {
+			return outcomes, ctx.Err()
 		}
-		if err != nil {
-			slog.WarnContext(ctx, "Error handling subtest", slog.Any("err", err))
-			// A test that was not evaluated is not a passed one.
-			score, verdict = decimal.Zero, checkers.ErrOut
-		}
-		if !score.Equal(decimal.NewFromInt(100)) {
-			upd.Score = &sh.pb.DefaultPoints
-			upd.ChangeVerdict = true
 
-			verdict = fmt.Sprintf("%s (test_verdict.test_x #%d)", strings.ReplaceAll(verdict, "translate:", "test_verdict."), subTest.VisibleID)
-			upd.ICPCVerdict = &verdict
-
-			failed = true
+		select {
+		case id := <-done:
+			if ctx.Err() != nil {
+				return nil, ctx.Err() // it may have been interrupted
+			}
+			if run, ok := runs[id]; ok {
+				planner.Report(id, run.out.Score)
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 	}
+}
 
-	if !failed {
-		upd.Score = new(decimal.NewFromInt(100))
-		upd.ChangeVerdict = true
-		upd.ICPCVerdict = new(acceptedVerdict)
+func (sh *submissionHandler) finishICPC(ctx context.Context, subTests []*kilonova.SubTest, outcomes map[int]*subtestOutput) error {
+	upd := kilonova.SubmissionUpdate{
+		Status: kilonova.StatusFinished, Score: new(decimal.NewFromInt(100)),
+		ChangeVerdict: true, ICPCVerdict: new(acceptedVerdict),
+	}
+	for _, subTest := range subTests {
+		if out, ok := outcomes[subTest.ID]; ok && !out.Score.Equal(decimal.NewFromInt(100)) {
+			upd.Score = &sh.pb.DefaultPoints
+			upd.ICPCVerdict = new(fmt.Sprintf("%s (test_verdict.test_x #%d)", strings.ReplaceAll(out.Comments, "translate:", "test_verdict."), subTest.VisibleID))
+			break
+		}
 	}
 
 	subTests, err := sh.base.SubTests(ctx, sh.sub.ID)
@@ -305,17 +390,19 @@ func (sh *submissionHandler) handleICPCSubmission(ctx context.Context, checker c
 		slog.WarnContext(ctx, "Could not get subtests for max score/mem updating", slog.Any("err", err))
 		return err
 	}
-
-	var memory int
-	var time float64
-	for _, subtest := range subTests {
-		memory = max(memory, subtest.Memory)
-		time = max(time, subtest.Time)
-	}
-	upd.MaxTime = &time
-	upd.MaxMemory = &memory
-
+	upd.MaxTime, upd.MaxMemory = maxUsage(subTests)
 	return sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, upd)
+}
+
+// maxUsage is over the tests that were run: the others are stored with no time and memory.
+func maxUsage(subTests []*kilonova.SubTest) (*float64, *int) {
+	var time float64
+	var memory int
+	for _, subTest := range subTests {
+		time = max(time, subTest.Time)
+		memory = max(memory, subTest.Memory)
+	}
+	return &time, &memory
 }
 
 func (sh *submissionHandler) compileSubmission(ctx context.Context) error {
@@ -362,27 +449,25 @@ func (sh *submissionHandler) compileSubmission(ctx context.Context) error {
 	return nil
 }
 
-func (sh *submissionHandler) handleSubTest(ctx context.Context, checker checkers.Checker, subTest *kilonova.SubTest) (decimal.Decimal, string, error) {
+// handleSubTest runs and checks one test, without storing the outcome.
+func (sh *submissionHandler) handleSubTest(ctx context.Context, chain *dispatch.Chain, checker checkers.Checker, subTest *kilonova.SubTest) (*subtestOutput, error) {
 	if subTest.TestID == nil {
 		slog.ErrorContext(ctx, "A subtest whose test was purged was detected.", slog.Any("subtest", subTest))
-		return decimal.Zero, "", kilonova.Statusf(400, "Trying to handle subtest whose test was purged. This should never happen")
+		return nil, kilonova.Statusf(400, "Trying to handle subtest whose test was purged. This should never happen")
 	}
 
 	var output *subtestOutput
 	var err error
 	switch sh.pb.TaskType {
 	case kilonova.TaskTypeBatch, kilonova.TaskTypeAI:
-		output, err = sh.handleBatchSubTest(ctx, checker, subTest)
-		if err != nil {
-			return decimal.Zero, "", err
-		}
+		output, err = sh.handleBatchSubTest(ctx, chain, checker, subTest)
 	case kilonova.TaskTypeCommunication:
-		output, err = sh.handleCommunicationSubTest(ctx, checker, subTest)
-		if err != nil {
-			return decimal.Zero, "", err
-		}
+		output, err = sh.handleCommunicationSubTest(ctx, chain, checker, subTest)
 	default:
-		return decimal.Zero, "", errors.New("invalid task type")
+		err = errors.New("invalid task type")
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	// Hide fatal signals for ICPC submissions
@@ -391,12 +476,7 @@ func (sh *submissionHandler) handleSubTest(ctx context.Context, checker checkers
 			output.Comments = "translate:runtime_error"
 		}
 	}
-
-	if err := sh.base.UpdateSubTest(ctx, subTest.ID, kilonova.SubTestUpdate{Memory: &output.Memory, Percentage: &output.Score, Time: &output.Time, Verdict: &output.Comments, Done: new(true)}); err != nil {
-		return decimal.Zero, "", fmt.Errorf("error during evaltest updating: %w", err)
-	}
-
-	return output.Score, output.Comments, nil
+	return output, nil
 }
 
 type subtestOutput struct {
@@ -406,7 +486,7 @@ type subtestOutput struct {
 	Score    decimal.Decimal
 }
 
-func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker checkers.Checker, subTest *kilonova.SubTest) (*subtestOutput, error) {
+func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, chain *dispatch.Chain, checker checkers.Checker, subTest *kilonova.SubTest) (*subtestOutput, error) {
 	memoryLimit := language.MemoryLimit(sh.lang, sh.pb.MemoryLimit)
 
 	execRequest := &tasks.BatchRequest{
@@ -439,7 +519,7 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker che
 	}
 
 	graderLogger.InfoContext(ctx, "Executing batch subtest", slog.Any("output_file", execRequest.OutputFile), slog.Any("sub_file", execRequest.InputFile))
-	resp, err := sh.unit.Submit(ctx, dispatch.Needed, tasks.BatchTask(ctx, int64(memoryLimit), execRequest, graderLogger)).Wait(ctx)
+	resp, err := chain.Submit(ctx, tasks.BatchTask(ctx, int64(memoryLimit), execRequest, graderLogger)).Wait(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't execute subtest: %w", err)
 	}
@@ -452,7 +532,7 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker che
 	}
 
 	if resp.Comments == "" {
-		resp.Comments, testScore = checker.RunChecker(ctx, subTest.ID, *subTest.TestID)
+		resp.Comments, testScore = checker.RunChecker(ctx, chain, subTest.ID, *subTest.TestID)
 		if err := ctx.Err(); err != nil {
 			return nil, err // the checker did not get to decide
 		}
@@ -468,7 +548,7 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker che
 	return output, nil
 }
 
-func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, checker checkers.Checker, subTest *kilonova.SubTest) (*subtestOutput, error) {
+func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, chain *dispatch.Chain, checker checkers.Checker, subTest *kilonova.SubTest) (*subtestOutput, error) {
 	execRequest := &tasks.CommunicationRequest{
 		ProblemID: sh.pb.ID,
 		GraderFile: &eval.BucketFile{
@@ -504,7 +584,7 @@ func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, che
 	}
 
 	graderLogger.InfoContext(ctx, "Executing communication subtest", slog.Int("subtest_id", subTest.ID), slog.Int("sub_id", sh.sub.ID))
-	resp, err := sh.unit.Submit(ctx, dispatch.Needed, tasks.CommunicationTask(ctx, int64(execRequest.MemoryLimit), execRequest, graderLogger)).Wait(ctx)
+	resp, err := chain.Submit(ctx, tasks.CommunicationTask(ctx, int64(execRequest.MemoryLimit), execRequest, graderLogger)).Wait(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't execute subtest: %w", err)
 	}
@@ -590,14 +670,8 @@ func (sh *submissionHandler) scoreTests(ctx context.Context) error {
 		}
 	}
 
-	var memory int
-	var time float64
-	for _, subtest := range subtests {
-		memory = max(memory, subtest.Memory)
-		time = max(time, subtest.Time)
-	}
-
-	return sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{Status: kilonova.StatusFinished, Score: &score, MaxTime: &time, MaxMemory: &memory})
+	time, memory := maxUsage(subtests)
+	return sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{Status: kilonova.StatusFinished, Score: &score, MaxTime: time, MaxMemory: memory})
 }
 
 func (sh *submissionHandler) getAppropriateChecker(ctx context.Context) (checkers.Checker, error) {

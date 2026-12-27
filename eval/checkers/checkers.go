@@ -17,8 +17,8 @@ type Checker interface {
 	CodeFilename() string
 
 	// RunChecker returns a comment and a decimal number [0, 100] signifying the percentage of correctness of the subtest.
-	// The answer means nothing once ctx is done.
-	RunChecker(ctx context.Context, subtestID int, testID int) (string, decimal.Decimal)
+	// Its sandbox task, if any, goes through chain. The answer means nothing once ctx is done.
+	RunChecker(ctx context.Context, chain *dispatch.Chain, subtestID int, testID int) (string, decimal.Decimal)
 
 	Language() language.GraderLang
 }
@@ -43,8 +43,8 @@ func checkerTask(req *eval.Box2Request, onError string, parse func(*eval.Box2Res
 	}
 }
 
-func runChecker(ctx context.Context, unit *dispatch.Unit, task dispatch.Task[verdict]) (string, decimal.Decimal) {
-	v, err := unit.Submit(ctx, dispatch.Needed, task).Wait(ctx)
+func runChecker(ctx context.Context, chain *dispatch.Chain, task dispatch.Task[verdict]) (string, decimal.Decimal) {
+	v, err := chain.Submit(ctx, task).Wait(ctx)
 	if err != nil {
 		return ErrOut, decimal.Zero
 	}

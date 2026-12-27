@@ -36,6 +36,8 @@ var Langs = map[string]langer{
 		VersionParser:  getFirstLine,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"cpp11": legacyLanguage{
 		Extensions:    []string{".cpp", ".c++", ".cc", ".cxx", ".cpp11"},
@@ -54,6 +56,8 @@ var Langs = map[string]langer{
 		VersionParser:  getFirstLine,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"cpp14": legacyLanguage{
 		Extensions:    []string{".cpp", ".c++", ".cc", ".cxx", ".cpp14"},
@@ -72,6 +76,8 @@ var Langs = map[string]langer{
 		VersionParser:  getFirstLine,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"cpp17": legacyLanguage{
 		Extensions:    []string{".cpp", ".c++", ".cc", ".cxx", ".cpp17"},
@@ -90,6 +96,8 @@ var Langs = map[string]langer{
 		VersionParser:  getFirstLine,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"cpp20": legacyLanguage{
 		Extensions:    []string{".cpp", ".c++", ".cc", ".cxx", ".cpp20"},
@@ -108,6 +116,8 @@ var Langs = map[string]langer{
 		VersionParser:  getFirstLine,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"cpp23": legacyLanguage{
 		Extensions:    []string{".cpp", ".c++", ".cc", ".cxx", ".cpp23"},
@@ -126,6 +136,8 @@ var Langs = map[string]langer{
 		VersionParser:  getFirstLine,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"pascal": legacyLanguage{
 		// NOTE: fpc compiler is in the `fp-compiler` package on Ubuntu.
@@ -146,6 +158,8 @@ var Langs = map[string]langer{
 		VersionParser:  nil,
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"golang": legacyLanguage{
 		// Disabled:      true, // Doesn't work
@@ -168,6 +182,8 @@ var Langs = map[string]langer{
 
 		// TODO: Find way to nicely mount compilation cache so it doesn't take 10 seconds to compile stdlib.
 		Mounts: []Directory{{In: "/go", Opts: "tmp", Verbatim: true}},
+
+		Interruptible: true,
 	},
 	"haskell": legacyLanguage{
 		disabled:      true, // For now
@@ -202,6 +218,8 @@ var Langs = map[string]langer{
 		VersionParser:  func(s string) string { return strings.TrimPrefix(s, "info:") },
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"lean": legacyLanguage{
 		Extensions:    []string{".lean"},
@@ -219,6 +237,8 @@ var Langs = map[string]langer{
 
 		VersionCommand: []string{"lean", "--version"},
 		VersionParser:  nil,
+
+		Interruptible: true,
 	},
 	"nasm": legacyLanguage{
 		Extensions:    []string{".asm"},
@@ -253,6 +273,8 @@ var Langs = map[string]langer{
 
 		VersionCommand: []string{"python3", "--version"},
 		VersionParser:  nil,
+
+		Interruptible: true,
 	},
 	"julia": legacyLanguage{
 		Extensions:    []string{".jl"},
@@ -277,6 +299,8 @@ var Langs = map[string]langer{
 
 		VersionCommand: []string{"julia", "--version"},
 		VersionParser:  nil,
+
+		Interruptible: true,
 	},
 	"nodejs": legacyLanguage{
 		// Disabled: true, // For now
@@ -294,6 +318,8 @@ var Langs = map[string]langer{
 
 		VersionCommand: []string{"node", "--version"},
 		VersionParser:  nil,
+
+		Interruptible: true,
 	},
 	"php": legacyLanguage{
 		// NOTE: Requires the php-cli package
@@ -314,6 +340,8 @@ var Langs = map[string]langer{
 
 		VersionCommand: []string{"php", "--version"},
 		VersionParser:  getFirstLine,
+
+		Interruptible: true,
 	},
 	"rust": legacyLanguage{
 		Extensions: []string{".rs"},
@@ -333,6 +361,8 @@ var Langs = map[string]langer{
 		VersionCommand: []string{"rustc", "--version"},
 
 		Mounts: []Directory{{In: "/etc"}},
+
+		Interruptible: true,
 	},
 	"outputOnly": legacyLanguage{
 		Extensions:    []string{".output_only"},
@@ -386,6 +416,9 @@ type legacyLanguage struct {
 	// If 0, then the default value is 1
 	TimeLimitMultiplier   float64 `json:"time_limit_multiplier"`
 	MemoryLimitMultiplier float64 `json:"memory_limit_multiplier"`
+
+	// Interruptible is described on GraderLang.
+	Interruptible bool `json:"-"`
 
 	compiledName string
 }

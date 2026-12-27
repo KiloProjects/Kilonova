@@ -801,6 +801,8 @@ type apiProblem struct {
 	PublishedAt     *time.Time           `json:"published_at"`
 	ScoringStrategy kilonova.ScoringType `json:"scoring_strategy"`
 
+	SkipFailedSubtasks bool `json:"skip_failed_subtasks" doc:"Whether a subtask's tests stop running once one of them scores 0%. It never changes a score."`
+
 	TaskType kilonova.TaskType `json:"task_type"`
 
 	// CommunicationProcesses int `json:"communication_processes"`
@@ -847,7 +849,10 @@ func (s *API) problemSingleGet(ctx context.Context, _ *struct{}) (*ProblemSingle
 		ScorePrecision:  problem.ScorePrecision,
 		PublishedAt:     problem.PublishedAt,
 		ScoringStrategy: problem.ScoringStrategy,
-		TaskType:        problem.TaskType,
+
+		SkipFailedSubtasks: problem.SkipFailedSubtasks,
+
+		TaskType: problem.TaskType,
 		// CommunicationProcesses: problem.CommunicationProcesses,
 
 		// Extra fields

@@ -79,11 +79,17 @@ func (d *Dispatcher) slots() int {
 	return total
 }
 
+func (d *Dispatcher) nextSeq() int64 {
+	d.seq++
+	return d.seq
+}
+
 func (d *Dispatcher) submit(j *job) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.seq++
-	j.seq = d.seq
+	if j.seq == 0 {
+		j.seq = d.nextSeq()
+	}
 	if err := j.ctx.Err(); err != nil {
 		d.settle(j, cancelled(err))
 		return

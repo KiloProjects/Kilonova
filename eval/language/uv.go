@@ -117,6 +117,10 @@ func (u uv) MemoryLimitMultiplier() float64 {
 	return 2
 }
 
+func (u uv) Interruptible() bool {
+	return false
+}
+
 func (u uv) SimilarLanguages() []string {
 	return []string{"python3"}
 }

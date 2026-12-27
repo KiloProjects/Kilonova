@@ -47,6 +47,11 @@ type GraderLang interface {
 	TimeLimitMultiplier() float64
 	MemoryLimitMultiplier() float64
 
+	// Interruptible tells whether a running program can be interrupted at any moment without leaving
+	// processes or a dirty sandbox behind. Only such programs run speculatively. Before setting it for
+	// a language, add a program to TestSandboxInterrupt and see it pass.
+	Interruptible() bool
+
 	// SimilarLanguages returns the list of recognized similar languages to this one
 	SimilarLanguages() []string
 }

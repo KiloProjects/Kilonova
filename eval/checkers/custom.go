@@ -25,6 +25,8 @@ const (
 	checkerMemoryLimit = 768 * 1024
 )
 
+// checkerPrepareMu guards the preparation of checkers. Running one does not take it: the stored binary is
+// replaced atomically, and a speculative run waiting for its turn would hold up everyone else's Prepare.
 var checkerPrepareMu sync.RWMutex
 
 var _ Checker = &customChecker{}
@@ -144,10 +146,7 @@ func (c *customChecker) Prepare(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-func (c *customChecker) RunChecker(ctx context.Context, subtestID int, testID int) (string, decimal.Decimal) {
-	checkerPrepareMu.RLock()
-	defer checkerPrepareMu.RUnlock()
-
+func (c *customChecker) RunChecker(ctx context.Context, chain *dispatch.Chain, subtestID int, testID int) (string, decimal.Decimal) {
 	var task = standardCheckerTask
 	if c.legacy {
 		task = legacyCheckerTask
@@ -157,7 +156,7 @@ func (c *customChecker) RunChecker(ctx context.Context, subtestID int, testID in
 	if lang == nil {
 		return ErrOut, decimal.Zero
 	}
-	return runChecker(ctx, c.unit, task(lang, &customCheckerInput{
+	return runChecker(ctx, chain, task(lang, &customCheckerInput{
 		c: c,
 
 		subtestID: subtestID,

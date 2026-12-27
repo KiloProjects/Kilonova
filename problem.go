@@ -57,6 +57,10 @@ type Problem struct {
 	PublishedAt     *time.Time  `json:"published_at"`
 	ScoringStrategy ScoringType `json:"scoring_strategy"`
 
+	// SkipFailedSubtasks stops running a subtask's tests once one of them scores 0%.
+	// It never changes a score, and has no effect on problems without subtasks.
+	SkipFailedSubtasks bool `json:"skip_failed_subtasks"`
+
 	TaskType TaskType `json:"task_type"`
 
 	// CommunicationProcesses is the number of processes that will be run in parallel for communication tasks
@@ -216,6 +220,8 @@ type ProblemUpdate struct {
 
 	ScorePrecision  *int32      `json:"score_precision"`
 	ScoringStrategy ScoringType `json:"scoring_strategy"`
+
+	SkipFailedSubtasks *bool `json:"skip_failed_subtasks"`
 
 	TaskType TaskType `json:"task_type"`
 

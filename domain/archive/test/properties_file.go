@@ -50,7 +50,10 @@ type PropertiesRaw struct {
 
 	ScorePrecision  *int32  `props:"score_precision"`
 	ScoringStrategy *string `props:"scoring_strategy"`
-	TaskType        *string `props:"task_type"`
+
+	SkipFailedSubtasks *string `props:"skip_failed_subtasks"`
+
+	TaskType *string `props:"task_type"`
 
 	CommunicationProcesses *int `props:"communication_processes"`
 }
@@ -194,6 +197,9 @@ func ProcessPropertiesFile(ctx *ArchiveCtx, r io.Reader) error {
 	}
 	if rawProps.ConsoleInput != nil && (*rawProps.ConsoleInput == "true" || *rawProps.ConsoleInput == "false") {
 		props.ConsoleInput = new(*rawProps.ConsoleInput == "true")
+	}
+	if rawProps.SkipFailedSubtasks != nil && (*rawProps.SkipFailedSubtasks == "true" || *rawProps.SkipFailedSubtasks == "false") {
+		props.SkipFailedSubtasks = new(*rawProps.SkipFailedSubtasks == "true")
 	}
 	if rawProps.MergeAttachments != nil && (*rawProps.MergeAttachments == "true" || *rawProps.MergeAttachments == "false") {
 		ctx.params.MergeAttachments = *rawProps.MergeAttachments == "true"

@@ -204,3 +204,16 @@ Besides the input/output files, checkers also have access to the contestant's so
 
     - Kilonova requires uploading the source code for the checkers, which is afterwards compiled and cached, whereas
     - CMS requires the admins to build a Linux executable that will be run by the grading system.
+
+## Skipping the tests of failed subtasks
+
+A subtask is worth its worst test, so once a test scores 0% the rest of the subtask cannot change the score. By default, Kilonova does not run them and shows them as skipped. The problem's general settings have a checkbox that turns this off, for when contestants should see the verdict of every test.
+
+-   Scores are the same either way.
+-   Tests count in the order of their numbers. A test that belongs to several subtasks is run as long as one of them has not failed at an earlier test.
+-   A partial score, even 1%, does not stop a subtask.
+-   Tests that belong to no subtask are skipped, because they are not worth any points.
+-   Problems without subtasks are not affected, and ICPC problems always stop at the first test that is not fully correct.
+-   A change applies to submissions evaluated from then on. Re-evaluate the older ones to apply it to them.
+
+In a problem archive, the setting is `skip_failed_subtasks=true` or `skip_failed_subtasks=false` in `grader.properties`.

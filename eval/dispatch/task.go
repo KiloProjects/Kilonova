@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/KiloProjects/kilonova/eval"
 )
@@ -124,6 +125,10 @@ func (r *Runner) Admit() *Unit { return &Unit{r: r, order: r.d.admitted.Add(1)} 
 
 // Submit queues a task. Cancelling ctx cancels it.
 func (u *Unit) Submit[T any](ctx context.Context, tier Tier, task Task[T]) *Handle[T] {
+	return u.submit(ctx, tier, 0, task)
+}
+
+func (u *Unit) submit[T any](ctx context.Context, tier Tier, seq int64, task Task[T]) *Handle[T] {
 	h := &Handle[T]{d: u.r.d}
 	h.job = &job{
 		ctx:     ctx,
@@ -132,12 +137,49 @@ func (u *Unit) Submit[T any](ctx context.Context, tier Tier, task Task[T]) *Hand
 		cost:    task.Request.cost(),
 		tier:    tier,
 		order:   u.order,
+		seq:     seq,
 		done:    make(chan struct{}),
 		resolve: func(res Result, err error) { h.val, h.err = task.Resolve(res, err) },
 		fail:    func(err error) { h.err = err },
 	}
 	u.r.d.submit(h.job)
 	return h
+}
+
+// Chain submits the successive tasks of one test, such as its run and then its checker. They
+// share a tier, and a place among the unit's tasks: that of the moment the chain was made.
+type Chain struct {
+	unit *Unit
+	seq  int64
+
+	mu      sync.Mutex
+	tier    Tier
+	promote func() // promotes the last submitted task
+}
+
+func (u *Unit) Chain(tier Tier) *Chain {
+	u.r.d.mu.Lock()
+	defer u.r.d.mu.Unlock()
+	return &Chain{unit: u, seq: u.r.d.nextSeq(), tier: tier}
+}
+
+// Submit queues the chain's next task, once the one before it is done. Cancelling ctx cancels it.
+func (c *Chain) Submit[T any](ctx context.Context, task Task[T]) *Handle[T] {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	h := c.unit.submit(ctx, c.tier, c.seq, task)
+	c.promote = h.Promote
+	return h
+}
+
+// Promote makes the chain needed: its current task and those still to come.
+func (c *Chain) Promote() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.tier = Needed
+	if c.promote != nil {
+		c.promote()
+	}
 }
 
 func cancelled(cause error) error { return fmt.Errorf("%w: %w", ErrCancelled, cause) }

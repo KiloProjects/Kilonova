@@ -106,6 +106,11 @@ var Migrations = postgres.MigrationConfig{
 			Name:    "Solve signals and difficulty votes",
 			Handler: runFile("018.solve_signals.sql"),
 		},
+		{
+			ID:      20,
+			Name:    "Skipping the tests of failed subtasks",
+			Handler: runFile("019.skip_failed_subtasks.sql"),
+		},
 	},
 	// Run every time a migrate up happens
 	SpecialMigrations: []postgres.Migration{

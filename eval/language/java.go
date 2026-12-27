@@ -95,6 +95,10 @@ func (j Java) MemoryLimitMultiplier() float64 {
 	return 1.0
 }
 
+func (j Java) Interruptible() bool {
+	return true
+}
+
 func (j Java) SimilarLanguages() []string {
 	return []string{}
 }

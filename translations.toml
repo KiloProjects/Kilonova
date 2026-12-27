@@ -831,6 +831,10 @@ ro = "Suma maximelor subtaskurilor"
 en = "ACM-ICPC style scoring"
 ro = "Scor stil ACM-ICPC"
 
+[skipFailedSubtasks]
+en = "Skip the tests of failed subtasks"
+ro = "Omite testele subtaskurilor picate"
+
 [checker]
 en = "Checker"
 ro = "Verificator"

@@ -92,11 +92,8 @@ func (c *aiChecker) CodeFilename() string {
 	return c.filename
 }
 
-func (c *aiChecker) RunChecker(ctx context.Context, subtestID int, testID int) (string, decimal.Decimal) {
-	checkerPrepareMu.RLock()
-	defer checkerPrepareMu.RUnlock()
-
-	return runChecker(ctx, c.unit, c.task(subtestID, testID))
+func (c *aiChecker) RunChecker(ctx context.Context, chain *dispatch.Chain, subtestID int, testID int) (string, decimal.Decimal) {
+	return runChecker(ctx, chain, c.task(subtestID, testID))
 }
 
 func (c *aiChecker) task(subtestID int, testID int) dispatch.Task[verdict] {

@@ -37,9 +37,15 @@ type sandbox struct {
 	unit  *dispatch.Unit
 	langs eval.LanguageManager
 	store *datastore.Manager
+	slots int
 }
 
 func newSandbox(t *testing.T) *sandbox {
+	t.Helper()
+	return newSandboxSlots(t, 1)
+}
+
+func newSandboxSlots(t *testing.T, slots int) *sandbox {
 	t.Helper()
 	config.Eval.EnsureCGKeeper = os.Getenv("KN_SANDBOX_ENSURE_CG_KEEPER") == "true"
 	config.SetLogToFile(false) // or the scheduler writes logs/ into the working directory
@@ -54,17 +60,24 @@ func newSandbox(t *testing.T) *sandbox {
 	require.NoError(t, store.Tests().WriteFile("1.in", strings.NewReader("")))
 
 	sc := scratch.New(afero.NewBasePathFs(afero.NewOsFs(), t.TempDir()))
-	capacity := dispatch.Cost{Slots: 1, MemoryKB: 2 * 1024 * 1024}
+	capacity := dispatch.Cost{Slots: slots, MemoryKB: 2 * 1024 * 1024}
 	sched, err := scheduler.New(firstTestBox, capacity.Slots, capacity.MemoryKB, slog.Default(), sc, box.New)
 	require.NoError(t, err)
 	runner := dispatch.New(slog.Default(), dispatch.NewExecutor(sched, sc, capacity)).Runner(store, nil)
-	return &sandbox{runner.Admit(), scheduler.NewLanguageManager(t.Context(), runner, slog.Default()), store}
+	return &sandbox{runner.Admit(), scheduler.NewLanguageManager(t.Context(), runner, slog.Default()), store, slots}
 }
 
-// compileAndRun returns the compiler output and, if it compiled, the program's output.
-func (s *sandbox) compileAndRun(t *testing.T, lang language.GraderLang, code string) (*tasks.CompileResponse, string) {
+// compile stores the program built from code and returns where.
+func (s *sandbox) compile(t *testing.T, lang language.GraderLang, code, name string) *eval.BucketFile {
 	t.Helper()
-	binary := &eval.BucketFile{Bucket: datastore.BucketTypeCompiles, Filename: lang.InternalName() + ".bin", Mode: 0777}
+	binary, compiled := s.tryCompile(t, lang, code, name)
+	require.True(t, compiled.Success, "%s\n%s", compiled.Output, compiled.Other)
+	return binary
+}
+
+func (s *sandbox) tryCompile(t *testing.T, lang language.GraderLang, code, name string) (*eval.BucketFile, *tasks.CompileResponse) {
+	t.Helper()
+	binary := &eval.BucketFile{Bucket: datastore.BucketTypeCompiles, Filename: name + ".bin", Mode: 0777}
 	filename := lang.DefaultFilename()
 	compiled, err := tasks.Compile(t.Context(), s.unit, &tasks.CompileRequest{
 		File:             binary,
@@ -74,6 +87,14 @@ func (s *sandbox) compileAndRun(t *testing.T, lang language.GraderLang, code str
 		OriginalFilename: filename,
 	}, slog.Default())
 	require.NoError(t, err)
+	return binary, compiled
+}
+
+// compileAndRun returns the compiler output and, if it compiled, the program's output.
+func (s *sandbox) compileAndRun(t *testing.T, lang language.GraderLang, code string) (*tasks.CompileResponse, string) {
+	t.Helper()
+	filename := lang.DefaultFilename()
+	binary, compiled := s.tryCompile(t, lang, code, lang.InternalName())
 	if !compiled.Success {
 		return compiled, ""
 	}

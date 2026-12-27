@@ -44,6 +44,8 @@ type dbProblem struct {
 
 	ScoringStrategy kilonova.ScoringType `db:"scoring_strategy"`
 
+	SkipFailedSubtasks bool `db:"skip_failed_subtasks"`
+
 	TaskType kilonova.TaskType `db:"task_type"`
 
 	CommunicationProcesses int `db:"communication_num_processes"`
@@ -350,6 +352,9 @@ func problemUpdateQuery(ctx context.Context, upd *kilonova.ProblemUpdate, ub sq.
 	if v := upd.ScoringStrategy; v != kilonova.ScoringTypeNone {
 		ub = ub.Set("scoring_strategy", v)
 	}
+	if v := upd.SkipFailedSubtasks; v != nil {
+		ub = ub.Set("skip_failed_subtasks", v)
+	}
 	if v := upd.ScorePrecision; v != nil {
 		ub = ub.Set("digit_precision", v)
 	}
@@ -413,6 +418,8 @@ func (s *DB) internalToProblem(pb *dbProblem) *kilonova.Problem {
 
 		PublishedAt:     pb.PublishedAt,
 		ScoringStrategy: pb.ScoringStrategy,
+
+		SkipFailedSubtasks: pb.SkipFailedSubtasks,
 
 		TaskType: pb.TaskType,
 

@@ -290,6 +290,40 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+func TestChain(t *testing.T) {
+	withGrader(t, 1, func(t *testing.T, fx *fixture) {
+		u := fx.r.Admit()
+		blocker := u.Submit(t.Context(), Needed, task("blocker", 1, 1))
+		other := u.Submit(t.Context(), Speculative, task("other", 1, 1))
+		c := u.Chain(Speculative)
+		first := c.Submit(t.Context(), task("first", 1, 1))
+		c.Promote() // the current task overtakes, and so does the next one
+		requireResult(t, blocker, "blocker")
+		requireResult(t, first, "first")
+		requireResult(t, c.Submit(t.Context(), task("second", 1, 1)), "second")
+		requireResult(t, other, "other")
+		require.Equal(t, []string{"blocker", "first", "other", "second", "other"}, fx.started())
+	})
+}
+
+func TestChainKeepsItsPlace(t *testing.T) {
+	withGrader(t, 1, func(t *testing.T, fx *fixture) {
+		u := fx.r.Admit()
+		a, b := u.Chain(Speculative), u.Chain(Speculative)
+		blocker := u.Submit(t.Context(), Needed, task("blocker", 1, 1))
+		b1 := b.Submit(t.Context(), task("b1", 1, 1))
+		a1 := a.Submit(t.Context(), task("a1", 1, 1))
+		last := u.Submit(t.Context(), Speculative, task("last", 1, 1))
+		requireResult(t, blocker, "blocker")
+		requireResult(t, a1, "a1") // b1 starts now
+		a2 := a.Submit(t.Context(), task("a2", 1, 1))
+		requireResult(t, b1, "b1")
+		requireResult(t, a2, "a2")
+		requireResult(t, last, "last")
+		require.Equal(t, []string{"blocker", "a1", "b1", "a2", "last"}, fx.started())
+	})
+}
+
 func TestPreemption(t *testing.T) {
 	t.Run("least work is lost, and the task is rerun", func(t *testing.T) {
 		withGrader(t, 2, func(t *testing.T, fx *fixture) {
@@ -332,6 +366,8 @@ func TestPreemption(t *testing.T) {
 			u.Submit(t.Context(), Needed, task("needed", 100, 800))
 			time.Sleep(interruptTime)
 			require.Equal(t, []string{"large", "small", "needed"}, fx.started())
+			fx.d.mu.Lock()
+			defer fx.d.mu.Unlock()
 			require.Len(t, fx.ex.running, 2)
 		})
 	})

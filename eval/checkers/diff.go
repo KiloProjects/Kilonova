@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/KiloProjects/kilonova/domain/datastore"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/shopspring/decimal"
 )
@@ -33,7 +34,7 @@ func (d *DiffChecker) Cleanup(_ context.Context) error { return nil }
 
 func (d *DiffChecker) CodeFilename() string { return "" }
 
-func (d *DiffChecker) RunChecker(ctx context.Context, subtestID int, testID int) (string, decimal.Decimal) {
+func (d *DiffChecker) RunChecker(ctx context.Context, _ *dispatch.Chain, subtestID int, testID int) (string, decimal.Decimal) {
 	tf, err := os.CreateTemp("", "prog-out-*")
 	if err != nil {
 		return ErrOut, decimal.Zero

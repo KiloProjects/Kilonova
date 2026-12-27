@@ -51,6 +51,14 @@ func TestGeneral(t *testing.T) {
 		uitest.NotContains(t, uitest.Render(t, General(adminCtx(), params())), `id="visibility_check" disabled`)
 		uitest.Contains(t, uitest.Render(t, General(ctx, params())), `id="visibility_check" disabled`)
 	})
+	t.Run("skipping failed subtasks follows the problem", func(t *testing.T) {
+		const checked = `id="skipFailedSubtasks" checked`
+		uitest.NotContains(t, uitest.Render(t, General(ctx, params())), checked)
+		p, pb2 := params(), *pb
+		pb2.SkipFailedSubtasks = true
+		p.Problem = &pb2
+		uitest.Contains(t, uitest.Render(t, General(ctx, p)), checked)
+	})
 	t.Run("review request disables the button and shows when", func(t *testing.T) {
 		p := params()
 		uitest.Contains(t, uitest.Render(t, General(ctx, p)), `class="block my-2 btn btn-blue" id="review_request_btn">`)

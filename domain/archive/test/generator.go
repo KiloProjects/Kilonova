@@ -221,6 +221,7 @@ func (ag *archiveGenerator) addGraderProperties(ctx context.Context) error {
 		fmt.Fprintf(&buf, "console_input=%t\n", ag.pb.ConsoleInput)
 		fmt.Fprintf(&buf, "test_name=%s\n", ag.testName)
 		fmt.Fprintf(&buf, "scoring_strategy=%s\n", ag.pb.ScoringStrategy)
+		fmt.Fprintf(&buf, "skip_failed_subtasks=%t\n", ag.pb.SkipFailedSubtasks)
 		fmt.Fprintf(&buf, "task_type=%s\n", ag.pb.TaskType)
 		fmt.Fprintf(&buf, "problem_name=%s\n", ag.pb.Name)
 

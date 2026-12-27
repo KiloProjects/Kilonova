@@ -119,6 +119,10 @@ func (l legacyLanguageAdapter) MemoryLimitMultiplier() float64 {
 	return l.lang.MemoryLimitMultiplier
 }
 
+func (l legacyLanguageAdapter) Interruptible() bool {
+	return l.lang.Interruptible
+}
+
 func (l legacyLanguageAdapter) SimilarLanguages() []string {
 	return slices.Clone(l.lang.SimilarLangs)
 }

@@ -62,6 +62,8 @@ type properties struct {
 	ScorePrecision  *int32
 	ScoringStrategy kilonova.ScoringType
 
+	SkipFailedSubtasks *bool
+
 	TaskType kilonova.TaskType
 
 	CommunicationProcesses *int
@@ -513,6 +515,9 @@ func ProcessTestArchive(ctx context.Context, pb *kilonova.Problem, ar fs.FS, bas
 		}
 		if aCtx.props.ScoringStrategy != kilonova.ScoringTypeNone {
 			upd.ScoringStrategy, shouldUpd = aCtx.props.ScoringStrategy, true
+		}
+		if aCtx.props.SkipFailedSubtasks != nil {
+			upd.SkipFailedSubtasks, shouldUpd = aCtx.props.SkipFailedSubtasks, true
 		}
 		if aCtx.props.TaskType != kilonova.TaskTypeNone {
 			upd.TaskType, shouldUpd = aCtx.props.TaskType, true

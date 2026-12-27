@@ -93,6 +93,7 @@ func updateForm(ctx context.Context, pb *kilonova.Problem, maxMemMB float64) Nod
 				option("acm-icpc", pb.ScoringStrategy == "acm-icpc", "acm_icpc_strat"),
 			),
 		),
+		ui.Checkbox(ui.T(ctx, "skipFailedSubtasks"), ID("skipFailedSubtasks"), If(pb.SkipFailedSubtasks, Checked())),
 		field("testName", ui.Input(ID("testName"), Type("text"), Value(pb.TestName))),
 		field("memoryLimit",
 			ui.Input(ID("memoryLimit"), Type("number"), Placeholder("Limită de memorie (total)"), Min("0"),
