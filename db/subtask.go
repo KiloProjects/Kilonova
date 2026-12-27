@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 )
@@ -26,30 +28,16 @@ func (s *DB) CreateSubTask(ctx context.Context, subtask *kilonova.SubTask) error
 	return s.UpdateSubTaskTests(ctx, subtask.ID, subtask.Tests)
 }
 
-func (s *DB) SubTask(ctx context.Context, pbid, stvid int) (*kilonova.SubTask, error) {
-	var st subtask
-	err := Get(s.conn, ctx, &st, "SELECT * FROM subtasks WHERE problem_id = $1 AND visible_id = $2", pbid, stvid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return s.internalToSubTask(ctx, &st)
+func (s *DB) SubTask(ctx context.Context, pbid, stvid int) (opt.Option[kilonova.SubTask], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM subtasks WHERE problem_id = $1 AND visible_id = $2", pbid, stvid)
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[subtask]))
+	return convertRow(ctx, row, err, s.internalToSubTask)
 }
 
-func (s *DB) SubTaskByID(ctx context.Context, stid int) (*kilonova.SubTask, error) {
-	var st subtask
-	err := Get(s.conn, ctx, &st, "SELECT * FROM subtasks WHERE id = $1", stid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return s.internalToSubTask(ctx, &st)
+func (s *DB) SubTaskByID(ctx context.Context, stid int) (opt.Option[kilonova.SubTask], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM subtasks WHERE id = $1", stid)
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[subtask]))
+	return convertRow(ctx, row, err, s.internalToSubTask)
 }
 
 func (s *DB) SubTasks(ctx context.Context, pbid int) ([]*kilonova.SubTask, error) {

@@ -54,26 +54,17 @@ func (s *BaseAPI) RelevantTags(ctx context.Context, tagID int, max int, lookingU
 
 func (s *BaseAPI) TagByID(ctx context.Context, id int) (*kilonova.Tag, error) {
 	tag, err := s.db.Tag(ctx, id)
-	if err != nil || tag == nil {
-		return nil, fmt.Errorf("tag not found: %w", err)
-	}
-	return tag, nil
+	return found(ctx, "tag", tag, err)
 }
 
 func (s *BaseAPI) TagByName(ctx context.Context, name string) (*kilonova.Tag, error) {
 	tag, err := s.db.TagByName(ctx, name)
-	if err != nil || tag == nil {
-		return nil, fmt.Errorf("tag not found: %w", err)
-	}
-	return tag, nil
+	return found(ctx, "tag", tag, err)
 }
 
 func (s *BaseAPI) TagByLooseName(ctx context.Context, name string) (*kilonova.Tag, error) {
 	tag, err := s.db.TagByLooseName(ctx, name)
-	if err != nil || tag == nil {
-		return nil, fmt.Errorf("tag not found: %w", err)
-	}
-	return tag, nil
+	return found(ctx, "tag", tag, err)
 }
 
 func (s *BaseAPI) UpdateTagName(ctx context.Context, tag *kilonova.Tag, newName string) error {

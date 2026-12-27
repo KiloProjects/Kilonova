@@ -71,13 +71,7 @@ func (s *BaseAPI) ContestQuestions(ctx context.Context, contestID int) ([]*kilon
 
 func (s *BaseAPI) ContestQuestion(ctx context.Context, id int) (*kilonova.ContestQuestion, error) {
 	question, err := s.db.ContestQuestion(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't fetch question: %w", err)
-	}
-	if question == nil {
-		return nil, fmt.Errorf("couldn't fetch question: %w", ErrNotFound)
-	}
-	return question, nil
+	return found(ctx, "question", question, err)
 }
 
 func (s *BaseAPI) ContestUserQuestions(ctx context.Context, contestID, userID int) ([]*kilonova.ContestQuestion, error) {

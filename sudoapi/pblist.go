@@ -2,7 +2,6 @@ package sudoapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -12,18 +11,12 @@ import (
 
 func (s *BaseAPI) ProblemList(ctx context.Context, id int) (*kilonova.ProblemList, error) {
 	pblist, err := s.db.ProblemList(ctx, id)
-	if err != nil || pblist == nil {
-		return nil, fmt.Errorf("problem list not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return pblist, nil
+	return found(ctx, "problem list", pblist, err)
 }
 
 func (s *BaseAPI) ProblemListByName(ctx context.Context, name string) (*kilonova.ProblemList, error) {
 	pblist, err := s.db.ProblemListByName(ctx, name)
-	if err != nil || pblist == nil {
-		return nil, fmt.Errorf("problem list not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return pblist, nil
+	return found(ctx, "problem list", pblist, err)
 }
 
 // Returns a list of problems in the slice's order

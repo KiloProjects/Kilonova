@@ -3,6 +3,7 @@ package test
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -554,7 +555,10 @@ func ProcessTestArchive(ctx context.Context, pb *kilonova.Problem, ar fs.FS, bas
 			realTagIDs := []int{}
 			for _, mTag := range aCtx.props.Tags {
 				tag, err := base.TagByLooseName(ctx, mTag.Name)
-				if err != nil || tag == nil {
+				if err != nil && !errors.Is(err, kilonova.ErrNotFound) {
+					return err
+				}
+				if err != nil {
 					id, err := base.CreateTag(ctx, mTag.Name, mTag.Type)
 					if err != nil {
 						slog.WarnContext(ctx, "Couldn't create tag", slog.Any("err", err))

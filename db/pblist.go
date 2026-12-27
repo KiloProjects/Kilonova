@@ -8,38 +8,28 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *DB) ProblemList(ctx context.Context, id int) (*kilonova.ProblemList, error) {
+func (s *DB) ProblemList(ctx context.Context, id int) (opt.Option[kilonova.ProblemList], error) {
 	rows, _ := s.conn.Query(ctx, `
 	SELECT lists.*, COALESCE(cnt.count, 0) AS num_problems, array(SELECT problem_id FROM problem_list_problems WHERE pblist_id = lists.id ORDER BY position ASC, problem_id ASC)::int[] AS list_problems
 		FROM problem_lists lists LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id 
 		WHERE id = $1 LIMIT 1`, id)
-	pblist, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[pblist])
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return s.internalToPbList(ctx, &pblist)
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[pblist]))
+	return convertRow(ctx, row, err, s.internalToPbList)
 }
 
-func (s *DB) ProblemListByName(ctx context.Context, name string) (*kilonova.ProblemList, error) {
+func (s *DB) ProblemListByName(ctx context.Context, name string) (opt.Option[kilonova.ProblemList], error) {
 	rows, _ := s.conn.Query(ctx, `
 	SELECT lists.*, COALESCE(cnt.count, 0) AS num_problems, array(SELECT problem_id FROM problem_list_problems WHERE pblist_id = lists.id ORDER BY position ASC, problem_id ASC)::int[] AS list_problems
 		FROM problem_lists lists LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id 
 		WHERE title = $1 ORDER BY id LIMIT 1`, name)
-	pblist, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[pblist])
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return s.internalToPbList(ctx, &pblist)
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[pblist]))
+	return convertRow(ctx, row, err, s.internalToPbList)
 }
 
 func (s *DB) ProblemLists(ctx context.Context, filter kilonova.ProblemListFilter) ([]*kilonova.ProblemList, error) {

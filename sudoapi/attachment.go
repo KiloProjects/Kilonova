@@ -3,7 +3,6 @@ package sudoapi
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -24,45 +23,27 @@ import (
 
 func (s *BaseAPI) Attachment(ctx context.Context, id int) (*kilonova.Attachment, error) {
 	attachment, err := s.db.Attachment(ctx, &kilonova.AttachmentFilter{ID: &id})
-	if err != nil || attachment == nil {
-		if err != nil {
-			slog.WarnContext(ctx, "Could not find attachment", slog.Any("err", err))
-		}
-		return nil, fmt.Errorf("attachment not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return attachment, nil
+	return found(ctx, "attachment", attachment, err)
 }
 
 func (s *BaseAPI) ProblemAttachment(ctx context.Context, problemID, attachmentID int) (*kilonova.Attachment, error) {
 	attachment, err := s.db.Attachment(ctx, &kilonova.AttachmentFilter{ProblemID: &problemID, ID: &attachmentID})
-	if err != nil || attachment == nil {
-		return nil, fmt.Errorf("attachment not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return attachment, nil
+	return found(ctx, "attachment", attachment, err)
 }
 
 func (s *BaseAPI) BlogPostAttachment(ctx context.Context, postID, attachmentID int) (*kilonova.Attachment, error) {
 	attachment, err := s.db.Attachment(ctx, &kilonova.AttachmentFilter{BlogPostID: &postID, ID: &attachmentID})
-	if err != nil || attachment == nil {
-		return nil, fmt.Errorf("attachment not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return attachment, nil
+	return found(ctx, "attachment", attachment, err)
 }
 
 func (s *BaseAPI) ProblemAttByName(ctx context.Context, problemID int, name string) (*kilonova.Attachment, error) {
 	attachment, err := s.db.Attachment(ctx, &kilonova.AttachmentFilter{ProblemID: &problemID, Name: &name})
-	if err != nil || attachment == nil {
-		return nil, fmt.Errorf("attachment not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return attachment, nil
+	return found(ctx, "attachment", attachment, err)
 }
 
 func (s *BaseAPI) BlogPostAttByName(ctx context.Context, postID int, name string) (*kilonova.Attachment, error) {
 	attachment, err := s.db.Attachment(ctx, &kilonova.AttachmentFilter{BlogPostID: &postID, Name: &name})
-	if err != nil || attachment == nil {
-		return nil, fmt.Errorf("attachment not found: %w", errors.Join(ErrNotFound, err))
-	}
-	return attachment, nil
+	return found(ctx, "attachment", attachment, err)
 }
 
 func (s *BaseAPI) CreateProblemAttachment(ctx context.Context, att *kilonova.Attachment, problemID int, r io.Reader, authorID *int) error {

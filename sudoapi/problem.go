@@ -20,10 +20,7 @@ import (
 // When editing Problem, please edit ScoredProblem as well
 func (s *BaseAPI) Problem(ctx context.Context, id int) (*kilonova.Problem, error) {
 	problem, err := s.db.Problem(ctx, id)
-	if err != nil || problem == nil {
-		return nil, fmt.Errorf("problem not found: %w", err)
-	}
-	return problem, nil
+	return found(ctx, "problem", problem, err)
 }
 
 // `updater` is an optional parameter, specifying the author of the change. It handles the visibility change option.

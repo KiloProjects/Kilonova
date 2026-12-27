@@ -8,6 +8,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/config"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/Masterminds/squirrel"
 	"github.com/exaring/otelpgx"
 	pgxdecimal "github.com/jackc/pgx-shopspring-decimal"
@@ -73,6 +74,7 @@ func NewDB(ctx context.Context, conf Config) (*DB, error) {
 	pgconf.MaxConns = 40
 	pgconf.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
 		pgxdecimal.Register(c.TypeMap())
+		opt.RegisterPgx(c.TypeMap())
 		return nil
 	}
 

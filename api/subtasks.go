@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/KiloProjects/kilonova"
@@ -20,8 +21,11 @@ func (s *API) createSubTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if stk1, _ := s.base.ProblemSubTask(r.Context(), util.Problem(r).ID, args.VisibleID); stk1 != nil && stk1.ID != 0 {
+	if _, err := s.base.ProblemSubTask(r.Context(), util.Problem(r).ID, args.VisibleID); err == nil {
 		errorData(w, "SubTask with that ID already exists!", 400)
+		return
+	} else if !errors.Is(err, kilonova.ErrNotFound) {
+		errorData(w, "Couldn't check for an existing subtask", 500)
 		return
 	}
 
@@ -74,8 +78,11 @@ func (s *API) updateSubTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stk, err := s.base.SubTask(r.Context(), *args.SubTaskID)
-	if err != nil {
+	if errors.Is(err, kilonova.ErrNotFound) {
 		statusError(w, err)
+		return
+	} else if err != nil {
+		errorData(w, "Couldn't get subtask", 500)
 		return
 	}
 	if stk.ProblemID != util.Problem(r).ID {

@@ -40,18 +40,12 @@ func (s *BaseAPI) CountBlogPosts(ctx context.Context, filter kilonova.BlogPostFi
 
 func (s *BaseAPI) BlogPost(ctx context.Context, id int) (*kilonova.BlogPost, error) {
 	blogPost, err := s.db.BlogPost(ctx, kilonova.BlogPostFilter{ID: &id})
-	if err != nil || blogPost == nil {
-		return nil, fmt.Errorf("blog post not found: %w", err)
-	}
-	return blogPost, nil
+	return found(ctx, "blog post", blogPost, err)
 }
 
 func (s *BaseAPI) BlogPostBySlug(ctx context.Context, slug string) (*kilonova.BlogPost, error) {
 	blogPost, err := s.db.BlogPost(ctx, kilonova.BlogPostFilter{Slug: &slug})
-	if err != nil || blogPost == nil {
-		return nil, fmt.Errorf("blog post not found: %w", err)
-	}
-	return blogPost, nil
+	return found(ctx, "blog post", blogPost, err)
 }
 
 func (s *BaseAPI) UpdateBlogPost(ctx context.Context, id int, upd kilonova.BlogPostUpdate) error {

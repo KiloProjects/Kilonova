@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	"github.com/jackc/pgx/v5"
 )
@@ -76,7 +77,7 @@ func (s *DB) ContestQuestions(ctx context.Context, filter QuestionFilter) ([]*ki
 
 }
 
-func (s *DB) ContestQuestion(ctx context.Context, id int) (*kilonova.ContestQuestion, error) {
+func (s *DB) ContestQuestion(ctx context.Context, id int) (opt.Option[kilonova.ContestQuestion], error) {
 	return toSingular(ctx, QuestionFilter{ID: &id, Limit: 1}, s.ContestQuestions)
 }
 

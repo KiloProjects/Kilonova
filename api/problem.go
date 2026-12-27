@@ -532,6 +532,9 @@ func (s *API) transcribeProblemPDF() http.HandlerFunc {
 				statusError(w, err)
 				return
 			}
+		} else if !errors.Is(err, kilonova.ErrNotFound) {
+			statusError(w, err)
+			return
 		}
 
 		att2 = &kilonova.Attachment{Name: targetFilename}

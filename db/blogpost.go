@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
@@ -24,7 +25,7 @@ type dbBlogPost struct {
 	Visible bool   `db:"visible"`
 }
 
-func (s *DB) BlogPost(ctx context.Context, filter kilonova.BlogPostFilter) (*kilonova.BlogPost, error) {
+func (s *DB) BlogPost(ctx context.Context, filter kilonova.BlogPostFilter) (opt.Option[kilonova.BlogPost], error) {
 	filter.Limit = 1
 	return toSingular(ctx, filter, s.BlogPosts)
 }

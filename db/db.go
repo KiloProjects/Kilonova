@@ -6,6 +6,7 @@ import (
 
 	"github.com/KiloProjects/kilonova/domain/user/userpg"
 	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -61,10 +62,25 @@ func FormatLimitOffset(limit int, offset int) string {
 	return ""
 }
 
-func toSingular[T1, T2 any](ctx context.Context, filter T1, f func(ctx context.Context, filter T1) ([]*T2, error)) (*T2, error) {
+func toSingular[T1, T2 any](ctx context.Context, filter T1, f func(ctx context.Context, filter T1) ([]*T2, error)) (opt.Option[T2], error) {
 	many, err := f(ctx, filter)
 	if err != nil || len(many) == 0 {
-		return nil, err
+		return opt.None[T2](), err
 	}
-	return many[0], nil
+	return opt.Some(*many[0]), nil
+}
+
+// convertRow applies a conversion that runs queries of its own, and so may fail, to a looked-up row.
+func convertRow[R, T any](ctx context.Context, row opt.Option[R], err error, convert func(context.Context, *R) (*T, error)) (opt.Option[T], error) {
+	if err != nil {
+		return opt.None[T](), err
+	}
+	return row.MapErr(func(r R) (T, error) {
+		v, err := convert(ctx, &r)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		return *v, nil
+	})
 }

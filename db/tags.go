@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -71,40 +73,19 @@ func (s *DB) RelevantTags(ctx context.Context, tagID int, max int, lookingUserID
 	return tags, err
 }
 
-func (s *DB) Tag(ctx context.Context, id int) (*kilonova.Tag, error) {
-	var tag kilonova.Tag
-	err := Get(s.conn, ctx, &tag, "SELECT * FROM tags WHERE id = $1 LIMIT 1", id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &tag, err
+func (s *DB) Tag(ctx context.Context, id int) (opt.Option[kilonova.Tag], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM tags WHERE id = $1 LIMIT 1", id)
+	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[kilonova.Tag]))
 }
 
-func (s *DB) TagByName(ctx context.Context, name string) (*kilonova.Tag, error) {
-	var tag kilonova.Tag
-	err := Get(s.conn, ctx, &tag, "SELECT * FROM tags WHERE name = $1 LIMIT 1", name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &tag, err
+func (s *DB) TagByName(ctx context.Context, name string) (opt.Option[kilonova.Tag], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM tags WHERE name = $1 LIMIT 1", name)
+	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[kilonova.Tag]))
 }
 
-func (s *DB) TagByLooseName(ctx context.Context, name string) (*kilonova.Tag, error) {
-	var tag kilonova.Tag
-	err := Get(s.conn, ctx, &tag, "SELECT * FROM tags WHERE lower(unaccent(name)) = lower(unaccent($1)) LIMIT 1", name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &tag, err
+func (s *DB) TagByLooseName(ctx context.Context, name string) (opt.Option[kilonova.Tag], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM tags WHERE lower(unaccent(name)) = lower(unaccent($1)) LIMIT 1", name)
+	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[kilonova.Tag]))
 }
 
 func (s *DB) UpdateTagName(ctx context.Context, id int, newName string) error {

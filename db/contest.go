@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/internal/util"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
@@ -70,15 +72,10 @@ func (s *DB) CreateContest(ctx context.Context, name string, cType kilonova.Cont
 }
 
 // TODO: Convert to taking Contests() and returning the first one
-func (s *DB) Contest(ctx context.Context, id int) (*kilonova.Contest, error) {
-	var contest dbContest
-	err := Get(s.conn, ctx, &contest, "SELECT * FROM contests WHERE id = $1", id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	return s.internalToContest(ctx, &contest)
+func (s *DB) Contest(ctx context.Context, id int) (opt.Option[kilonova.Contest], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM contests WHERE id = $1", id)
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[dbContest]))
+	return convertRow(ctx, row, err, s.internalToContest)
 }
 
 func (s *DB) Contests(ctx context.Context, filter kilonova.ContestFilter) ([]*kilonova.Contest, error) {

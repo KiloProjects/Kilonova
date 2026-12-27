@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
@@ -71,7 +72,7 @@ func (s *DB) CreateBlogPostAttachment(ctx context.Context, att *kilonova.Attachm
 	return nil
 }
 
-func (s *DB) Attachment(ctx context.Context, filter *kilonova.AttachmentFilter) (*kilonova.Attachment, error) {
+func (s *DB) Attachment(ctx context.Context, filter *kilonova.AttachmentFilter) (opt.Option[kilonova.Attachment], error) {
 	if filter == nil {
 		filter = &kilonova.AttachmentFilter{}
 	}

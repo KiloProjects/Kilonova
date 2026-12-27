@@ -10,6 +10,8 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
+	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
@@ -60,24 +62,10 @@ type dbScoredProblem struct {
 	UNUSEDPOZ int              `db:"unused_position"`
 }
 
-func (s *DB) Problem(ctx context.Context, id int) (*kilonova.Problem, error) {
-	var pb dbProblem
-	err := Get(s.conn, ctx, &pb, "SELECT * FROM problems WHERE id = $1 LIMIT 1", id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return s.internalToProblem(&pb), nil
-}
-
-func (s *DB) VisibleProblem(ctx context.Context, id int, user *kilonova.UserBrief) (*kilonova.Problem, error) {
-	pbs, err := s.Problems(ctx, kilonova.ProblemFilter{ID: &id, LookingUser: user, Look: true})
-	if err != nil || len(pbs) == 0 {
-		return nil, nil
-	}
-	return pbs[0], nil
+func (s *DB) Problem(ctx context.Context, id int) (opt.Option[kilonova.Problem], error) {
+	rows, _ := s.conn.Query(ctx, "SELECT * FROM problems WHERE id = $1 LIMIT 1", id)
+	pb, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[dbProblem]))
+	return pb.Map(func(pb dbProblem) kilonova.Problem { return *s.internalToProblem(&pb) }), err
 }
 
 func (s *DB) Problems(ctx context.Context, filter kilonova.ProblemFilter) ([]*kilonova.Problem, error) {

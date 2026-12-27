@@ -2,9 +2,20 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/jackc/pgx/v5"
 )
+
+// Optional turns the result of reading one row into an Option: no row is None, and any other
+// error is returned. It takes the call itself: Optional(pgx.CollectOneRow(rows, scan)).
+func Optional[T any](v T, err error) (opt.Option[T], error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return opt.None[T](), nil
+	}
+	return opt.FromErr(v, err), err
+}
 
 type SquirrelQuery interface {
 	ToSql() (string, []any, error)
