@@ -11,6 +11,7 @@ import (
 	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/Yiling-J/theine-go"
 	"github.com/shopspring/decimal"
 )
@@ -102,14 +103,14 @@ type DifficultyQuestions struct {
 	ProblemID int
 	// Solved users are also asked about outside help and comparisons.
 	Solved      bool
-	Answer      *signals.Vote
+	Answer      opt.Option[signals.Vote]
 	Comparisons []DifficultyComparison
 }
 
-// DifficultyComparison asks how the problem compares with Versus; Answer is nil until answered.
+// DifficultyComparison asks how the problem compares with Versus; Answer is None until answered.
 type DifficultyComparison struct {
 	Versus *kilonova.Problem
-	Answer *signals.Answer
+	Answer opt.Option[signals.Answer]
 	// CanAnswer is false when the user no longer has full score on both problems, for example
 	// after a re-evaluation: a stored answer can then only be removed.
 	CanAnswer bool
@@ -138,7 +139,7 @@ func (s *BaseAPI) DifficultyQuestions(ctx context.Context, u *kilonova.UserBrief
 	if err != nil {
 		return nil, fmt.Errorf("couldn't get difficulty answers: %w", err)
 	}
-	answers := make(map[int]*signals.Answer)
+	answers := make(map[int]opt.Option[signals.Answer])
 	var order []int
 	if q.Solved {
 		target, err := s.signalRepo.ComparisonTarget(ctx, s.pgx.Pool(), u.ID, pb.ID, time.Now().Add(-signals.CompareWindow))
@@ -148,12 +149,13 @@ func (s *BaseAPI) DifficultyQuestions(ctx context.Context, u *kilonova.UserBrief
 		target.IfSome(func(id int) { order = append(order, id) })
 	}
 	for _, vote := range votes {
-		if vote.VersusProblemID == nil {
-			q.Answer = &vote
+		versusID, ok := vote.VersusProblemID.Get()
+		if !ok {
+			q.Answer = opt.Some(vote)
 			continue
 		}
-		order = append(order, *vote.VersusProblemID)
-		answers[*vote.VersusProblemID] = &vote.Answer
+		order = append(order, versusID)
+		answers[versusID] = opt.Some(vote.Answer)
 	}
 	if len(order) == 0 {
 		return q, nil
@@ -196,12 +198,12 @@ func (s *BaseAPI) offeredDifficultyQuestions(ctx context.Context, u *kilonova.Us
 
 // AnswerDifficulty stores u's answer about pb: relative to what they usually solve or, when
 // versusID is set, to that problem, which they must have solved as well.
-func (s *BaseAPI) AnswerDifficulty(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, versusID *int, answer signals.Answer, usedHelp *bool) error {
+func (s *BaseAPI) AnswerDifficulty(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, versusID opt.Option[int], answer signals.Answer, usedHelp opt.Option[bool]) error {
 	q, err := s.offeredDifficultyQuestions(ctx, u, pb)
 	if err != nil {
 		return err
 	}
-	if versusID != nil && (!q.Solved || *versusID == pb.ID || !isFullScore(s.MaxScore(ctx, u.ID, *versusID))) {
+	if id, ok := versusID.Get(); ok && (!q.Solved || id == pb.ID || !isFullScore(s.MaxScore(ctx, u.ID, id))) {
 		return Statusf(400, "You can only compare two problems that you solved")
 	}
 	if err := s.signalRepo.SetVote(ctx, s.pgx.Pool(), signals.Vote{UserID: u.ID, ProblemID: pb.ID, VersusProblemID: versusID, Answer: answer, UsedHelp: usedHelp}); err != nil {
@@ -210,7 +212,7 @@ func (s *BaseAPI) AnswerDifficulty(ctx context.Context, u *kilonova.UserBrief, p
 	return nil
 }
 
-func (s *BaseAPI) RemoveDifficultyAnswer(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, versusID *int) error {
+func (s *BaseAPI) RemoveDifficultyAnswer(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, versusID opt.Option[int]) error {
 	if _, err := s.offeredDifficultyQuestions(ctx, u, pb); err != nil {
 		return err
 	}
@@ -242,7 +244,7 @@ func (s *BaseAPI) SetActivityOptOut(ctx context.Context, userID int, on bool) er
 
 // ExportSignals returns the activity data and difficulty answers of a user, for that user only.
 func (s *BaseAPI) ExportSignals(ctx context.Context, userID int) (*signals.Export, error) {
-	export, err := s.signalRepo.Export(ctx, s.pgx.Pool(), userID)
+	export, err := s.pgx.ReadOnly(ctx, userID, s.signalRepo.Export)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't get activity data: %w", err)
 	}

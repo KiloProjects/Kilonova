@@ -47,6 +47,12 @@ func (o Option[T]) Get() (T, bool) {
 	return o.value, o.ok
 }
 
+// IsSome reports whether there is a value, for when the value itself does not matter. To use it
+// as well, call Get.
+func (o Option[T]) IsSome() bool {
+	return o.ok
+}
+
 // Or returns the value, or fallback if there is none.
 func (o Option[T]) Or(fallback T) T {
 	if !o.ok {

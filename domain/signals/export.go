@@ -1,6 +1,10 @@
 package signals
 
-import "time"
+import (
+	"time"
+
+	"github.com/KiloProjects/kilonova/util/opt"
+)
 
 // Export is everything stored about one user, as they download it.
 type Export struct {
@@ -21,12 +25,12 @@ type ExportReveal struct {
 }
 
 type ExportAnswer struct {
-	ProblemID       int       `json:"problem_id"`
-	VersusProblemID *int      `json:"versus_problem_id"`
-	Answer          Answer    `json:"answer"` // -1 easier, 0 as expected or the same, 1 harder
-	UsedHelp        *bool     `json:"used_help"`
-	Solved          bool      `json:"solved"`
-	CreatedAt       time.Time `json:"created_at"`
+	ProblemID       int              `json:"problem_id"`
+	VersusProblemID opt.Option[int]  `json:"versus_problem_id"`
+	Answer          Answer           `json:"answer"` // -1 easier, 0 as expected or the same, 1 harder
+	UsedHelp        opt.Option[bool] `json:"used_help"`
+	Solved          bool             `json:"solved"`
+	CreatedAt       time.Time        `json:"created_at"`
 }
 
 // NewExport groups one user's rows by problem.

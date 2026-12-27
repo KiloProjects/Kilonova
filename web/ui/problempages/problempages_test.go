@@ -10,6 +10,7 @@ import (
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/sudoapi"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/contests"
 	"github.com/KiloProjects/kilonova/web/ui/problems"
@@ -137,13 +138,13 @@ func TestDifficultyPanel(t *testing.T) {
 	require.NoError(t, flags.HiddenFlashes.Update(hidden, []string{"difficulty_vote"}))
 	uitest.NotContains(t, uitest.Render(t, Statement(hidden, p)), "difficulty")
 
-	yes, harder := true, signals.Harder
+	harder := opt.Some(signals.Harder)
 	got = uitest.Render(t, DifficultyVote(ctx, &sudoapi.DifficultyQuestions{ProblemID: 7, Solved: true,
-		Answer: &signals.Vote{Answer: signals.Easier, UsedHelp: &yes},
+		Answer: opt.Some(signals.Vote{Answer: signals.Easier, UsedHelp: opt.Some(true)}),
 		Comparisons: []sudoapi.DifficultyComparison{
 			{Versus: &kilonova.Problem{ID: 8, Name: "<new>"}, CanAnswer: true},
-			{Versus: &kilonova.Problem{ID: 9, Name: "old"}, Answer: &harder, CanAnswer: true},
-			{Versus: &kilonova.Problem{ID: 10, Name: "lost"}, Answer: &harder},
+			{Versus: &kilonova.Problem{ID: 9, Name: "old"}, Answer: harder, CanAnswer: true},
+			{Versus: &kilonova.Problem{ID: 10, Name: "lost"}, Answer: harder},
 		}}))
 	uitest.Contains(t, got, `name="answer" value="-1" required checked`, `name="used_help" value="true" checked`,
 		`name="versus" value="8"`, "&lt;new&gt;", `name="versus_answer" value="1" required checked`,

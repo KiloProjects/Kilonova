@@ -35,7 +35,7 @@ func (s *DB) checkNameFree(ctx context.Context, filter *kilonova.AttachmentFilte
 	if err != nil {
 		return err
 	}
-	if _, taken := existing.Get(); taken {
+	if existing.IsSome() {
 		return kilonova.ErrAttachmentExists
 	}
 	return nil

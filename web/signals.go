@@ -10,6 +10,7 @@ import (
 	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/web/ui/problempages"
 	"github.com/KiloProjects/kilonova/web/ui/problems"
 )
@@ -65,16 +66,16 @@ func parseAnswer(s string) (signals.Answer, error) {
 	return 0, kilonova.Statusf(400, "Invalid answer")
 }
 
-// parseVersus returns nil when the request is not about a comparison.
-func parseVersus(r *http.Request) (*int, error) {
+// parseVersus returns None when the request is not about a comparison.
+func parseVersus(r *http.Request) (opt.Option[int], error) {
 	if r.FormValue("versus") == "" {
-		return nil, nil
+		return opt.None[int](), nil
 	}
 	id, err := strconv.Atoi(r.FormValue("versus"))
 	if err != nil {
-		return nil, kilonova.Statusf(400, "Invalid problem ID")
+		return opt.None[int](), kilonova.Statusf(400, "Invalid problem ID")
 	}
-	return &id, nil
+	return opt.Some(id), nil
 }
 
 // answerDifficulty stores a comparison when `versus` is set, else the answer about the problem itself.
@@ -85,8 +86,8 @@ func (rt *Web) answerDifficulty(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	field := "answer"
-	var usedHelp *bool
-	if versus != nil {
+	var usedHelp opt.Option[bool]
+	if versus.IsSome() {
 		field = "versus_answer"
 	} else if v := r.FormValue("used_help"); v != "" {
 		help, err := strconv.ParseBool(v)
@@ -94,7 +95,7 @@ func (rt *Web) answerDifficulty(w http.ResponseWriter, r *http.Request) {
 			rt.statusPage(w, r, 400, "Invalid answer")
 			return
 		}
-		usedHelp = &help
+		usedHelp = opt.Some(help)
 	}
 	answer, err := parseAnswer(r.FormValue(field))
 	if err == nil {

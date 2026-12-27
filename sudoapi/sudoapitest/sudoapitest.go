@@ -14,6 +14,7 @@ import (
 	"github.com/KiloProjects/kilonova/internal/testdb"
 	"github.com/KiloProjects/kilonova/net/discord"
 	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/jackc/pgx/v5"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 )
@@ -65,6 +66,16 @@ func (e *Env) Exec(query string, args ...any) {
 	e.Helper()
 	_, err := e.conn.Pool().Exec(e.Context(), query, args...)
 	require.NoError(e, err)
+}
+
+// Begin starts a transaction on a connection of its own, rolled back at the end of the test
+// unless it is committed.
+func (e *Env) Begin() pgx.Tx {
+	e.Helper()
+	tx, err := e.conn.Pool().Begin(e.Context())
+	require.NoError(e, err)
+	e.Cleanup(func() { tx.Rollback(context.Background()) })
+	return tx
 }
 
 // BreakReads makes every SELECT from table fail from now on, while inserts keep working. The

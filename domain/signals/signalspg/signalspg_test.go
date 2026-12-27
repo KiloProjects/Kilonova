@@ -145,7 +145,7 @@ func TestRecordReveal(t *testing.T) {
 func TestVotes(t *testing.T) {
 	f := setup(t, "kn_signals_votes")
 	ctx := t.Context()
-	yes, two, three := true, 2, 3
+	yes, two, three := opt.Some(true), opt.Some(2), opt.Some(3)
 	vote := func(v signals.Vote) {
 		t.Helper()
 		v.UserID, v.ProblemID = objector, 1 // objecting to activity data does not concern votes
@@ -157,30 +157,30 @@ func TestVotes(t *testing.T) {
 		return vs
 	}
 
-	vote(signals.Vote{Answer: signals.Easier, UsedHelp: &yes})
+	vote(signals.Vote{Answer: signals.Easier, UsedHelp: yes})
 	require.Len(t, stored(), 1)
 	require.False(t, stored()[0].Solved)
-	require.Nil(t, stored()[0].UsedHelp, "the help question is for solvers")
+	require.Equal(t, opt.None[bool](), stored()[0].UsedHelp, "the help question is for solvers")
 
 	f.exec("UPDATE difficulty_votes SET created_at = NOW() - interval '1 year'")
 	f.submit(1, objector, 1, 100, time.Now())
-	vote(signals.Vote{Answer: signals.Same, UsedHelp: &yes})
+	vote(signals.Vote{Answer: signals.Same, UsedHelp: yes})
 	require.Len(t, stored(), 1, "replaced, not added")
 	require.Equal(t, signals.Same, stored()[0].Answer)
 	require.True(t, stored()[0].Solved)
-	require.Equal(t, &yes, stored()[0].UsedHelp)
+	require.Equal(t, yes, stored()[0].UsedHelp)
 	require.WithinDuration(t, time.Now(), stored()[0].CreatedAt, time.Minute)
 
-	vote(signals.Vote{Answer: signals.Harder, VersusProblemID: &two})
-	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: &two})
-	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: &three})
+	vote(signals.Vote{Answer: signals.Harder, VersusProblemID: two})
+	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: two})
+	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: three})
 	require.Len(t, stored(), 3, "one per ordered pair")
 
-	require.NoError(t, f.repo.DeleteVote(ctx, f.pool, objector, 1, &two))
+	require.NoError(t, f.repo.DeleteVote(ctx, f.pool, objector, 1, two))
 	require.Len(t, stored(), 2)
-	require.NoError(t, f.repo.DeleteVote(ctx, f.pool, objector, 1, nil))
+	require.NoError(t, f.repo.DeleteVote(ctx, f.pool, objector, 1, opt.None[int]()))
 	require.Len(t, stored(), 1)
-	require.Equal(t, &three, stored()[0].VersusProblemID)
+	require.Equal(t, three, stored()[0].VersusProblemID)
 
 	require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: alice, ProblemID: 1}))
 	require.NoError(t, f.repo.DeleteVotes(ctx, f.pool, objector))
@@ -204,8 +204,7 @@ func TestComparisonTarget(t *testing.T) {
 	f.submit(5, alice, 5, 100, now.Add(-48*time.Hour))
 	f.submit(6, alice, 6, 100, now.Add(-24*time.Hour))
 	require.Equal(t, opt.Some(6), target(), "the most recent")
-	six := 6
-	require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: alice, ProblemID: 1, VersusProblemID: &six}))
+	require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: alice, ProblemID: 1, VersusProblemID: opt.Some(6)}))
 	require.Equal(t, opt.Some(5), target(), "the most recent not yet compared")
 }
 
@@ -269,14 +268,14 @@ func TestSetOptOutRace(t *testing.T) {
 
 func TestDeletion(t *testing.T) {
 	f := setup(t, "kn_signals_delete")
-	ctx, two := t.Context(), 2
+	ctx := t.Context()
 	for _, uid := range []int{alice, solver} {
 		for pb := 1; pb <= 3; pb++ {
 			require.NoError(t, f.repo.ReportActivity(ctx, f.pool, uid, pb, 0))
 			require.NoError(t, f.repo.RecordReveal(ctx, f.pool, uid, pb, signals.KindTags))
 			require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: uid, ProblemID: pb}))
 		}
-		require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: uid, ProblemID: 1, VersusProblemID: &two}))
+		require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: uid, ProblemID: 1, VersusProblemID: opt.Some(2)}))
 	}
 	f.exec("INSERT INTO problem_signal_aggregates (problem_id, viewers) VALUES (1, 7), (2, 7)")
 

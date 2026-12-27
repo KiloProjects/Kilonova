@@ -12,6 +12,7 @@ func TestSome(t *testing.T) {
 	o := opt.Some(0) // a present zero value is not None
 	v, ok := o.Get()
 	require.True(t, ok)
+	require.True(t, o.IsSome())
 	require.Zero(t, v)
 	require.Equal(t, 0, o.Or(5))
 	require.Equal(t, opt.Some("0"), o.Map(strconv.Itoa))
@@ -34,6 +35,7 @@ func TestNone(t *testing.T) {
 	require.Equal(t, opt.None[int](), o)
 	_, ok := o.Get()
 	require.False(t, ok)
+	require.False(t, o.IsSome())
 	require.Equal(t, 5, o.Or(5))
 	require.Nil(t, o.AsPtr())
 	require.Equal(t, opt.None[string](), o.Map(func(int) string { t.Error("Map called f"); return "" }))

@@ -1,9 +1,11 @@
 package signals
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -58,4 +60,17 @@ func TestNewExport(t *testing.T) {
 	require.Len(t, e.Problems[0].Reveals, 1)
 	require.Nil(t, e.Problems[1].FirstViewedAt, "a reveal without a view")
 	require.Len(t, e.Answers, 1)
+}
+
+// Users download this file, so its shape is a promise: absent values are null.
+func TestExportJSON(t *testing.T) {
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	got, err := json.Marshal(NewExport(nil, nil, []Vote{
+		{ProblemID: 1, Answer: Harder, CreatedAt: at},
+		{ProblemID: 1, VersusProblemID: opt.Some(2), UsedHelp: opt.Some(false), Solved: true, CreatedAt: at},
+	}))
+	require.NoError(t, err)
+	require.Equal(t, `{"problems":[],"difficulty_answers":[`+
+		`{"problem_id":1,"versus_problem_id":null,"answer":1,"used_help":null,"solved":false,"created_at":"2027-01-01T00:00:00Z"},`+
+		`{"problem_id":1,"versus_problem_id":2,"answer":0,"used_help":false,"solved":true,"created_at":"2027-01-01T00:00:00Z"}]}`, string(got))
 }

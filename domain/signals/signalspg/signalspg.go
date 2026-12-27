@@ -48,7 +48,7 @@ func (Repository) RecordReveal(ctx context.Context, w postgres.Writer, userID, p
 // v.Solved and v.CreatedAt are ignored, and so is v.UsedHelp without full score.
 func (Repository) SetVote(ctx context.Context, w postgres.Writer, v signals.Vote) error {
 	target := "(user_id, problem_id) WHERE versus_problem_id IS NULL"
-	if v.VersusProblemID != nil {
+	if v.VersusProblemID.IsSome() {
 		target = "(user_id, problem_id, versus_problem_id) WHERE versus_problem_id IS NOT NULL"
 	}
 	_, err := w.Exec(ctx, `INSERT INTO difficulty_votes (user_id, problem_id, versus_problem_id, answer, used_help, solved)
@@ -60,8 +60,8 @@ func (Repository) SetVote(ctx context.Context, w postgres.Writer, v signals.Vote
 	return err
 }
 
-// DeleteVote removes a comparison or, when versusID is nil, the answer about the problem itself.
-func (Repository) DeleteVote(ctx context.Context, w postgres.Writer, userID, problemID int, versusID *int) error {
+// DeleteVote removes a comparison or, when versusID is None, the answer about the problem itself.
+func (Repository) DeleteVote(ctx context.Context, w postgres.Writer, userID, problemID int, versusID opt.Option[int]) error {
 	_, err := w.Exec(ctx, `DELETE FROM difficulty_votes
 		WHERE user_id = $1 AND problem_id = $2 AND versus_problem_id IS NOT DISTINCT FROM $3::bigint`, userID, problemID, versusID)
 	return err

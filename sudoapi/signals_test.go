@@ -8,6 +8,7 @@ import (
 	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/sudoapi/sudoapitest"
+	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/stretchr/testify/require"
 )
 
@@ -68,6 +69,43 @@ func TestSetActivityOptOutIsAtomic(t *testing.T) {
 	require.Zero(t, e.Count("problem_reveals"))
 }
 
+// An objection that is committed between the export's queries must not leave half of the data in it.
+func TestExportSignalsSnapshot(t *testing.T) {
+	e := sudoapitest.New(t, "kn_sudoapi_export")
+	ctx := t.Context()
+	e.Exec("INSERT INTO problem_views (user_id, problem_id) VALUES ($1, 1)", sudoapitest.Alice)
+	e.Exec("INSERT INTO problem_reveals (user_id, problem_id, kind) VALUES ($1, 1, 'tags')", sudoapitest.Alice)
+
+	// The lock stops the export after it read the views, at the reveals.
+	objection := e.Begin()
+	_, err := objection.Exec(ctx, "LOCK TABLE problem_reveals")
+	require.NoError(t, err)
+	var export *signals.Export
+	done := make(chan error, 1)
+	go func() {
+		var err error
+		export, err = e.Base.ExportSignals(ctx, sudoapitest.Alice)
+		done <- err
+	}()
+	for start := time.Now(); e.Count("pg_locks WHERE relation = 'problem_reveals'::regclass AND NOT granted") == 0; time.Sleep(5 * time.Millisecond) {
+		require.Less(t, time.Since(start), 10*time.Second, "the export never reached the reveals")
+	}
+	for _, table := range []string{"problem_views", "problem_reveals"} {
+		_, err := objection.Exec(ctx, "DELETE FROM "+table+" WHERE user_id = $1", sudoapitest.Alice)
+		require.NoError(t, err)
+	}
+	require.NoError(t, objection.Commit(ctx))
+
+	require.NoError(t, <-done)
+	require.Len(t, export.Problems, 1)
+	require.NotNil(t, export.Problems[0].FirstViewedAt)
+	require.Len(t, export.Problems[0].Reveals, 1)
+
+	export, err = e.Base.ExportSignals(ctx, sudoapitest.Alice)
+	require.NoError(t, err)
+	require.Empty(t, export.Problems)
+}
+
 func TestDifficultyComparisons(t *testing.T) {
 	e := sudoapitest.New(t, "kn_sudoapi_comparisons")
 	ctx := t.Context()
@@ -84,15 +122,15 @@ func TestDifficultyComparisons(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, q.Comparisons, 1, "only the latest solve is asked about")
 	require.Equal(t, other, q.Comparisons[0].Versus.ID)
-	require.Nil(t, q.Comparisons[0].Answer)
+	require.Equal(t, opt.None[signals.Answer](), q.Comparisons[0].Answer)
 
-	require.NoError(t, e.Base.AnswerDifficulty(ctx, alice, pb, &other, signals.Harder, nil))
+	require.NoError(t, e.Base.AnswerDifficulty(ctx, alice, pb, opt.Some(other), signals.Harder, opt.None[bool]()))
 	q, err = e.Base.DifficultyQuestions(ctx, alice, pb)
 	require.NoError(t, err)
 	require.Len(t, q.Comparisons, 2, "the next question, then the stored comparison")
 	require.Equal(t, sudoapitest.Third, q.Comparisons[0].Versus.ID)
-	require.Equal(t, signals.Harder, *q.Comparisons[1].Answer)
-	require.Nil(t, q.Answer)
+	require.Equal(t, opt.Some(signals.Harder), q.Comparisons[1].Answer)
+	require.Equal(t, opt.None[signals.Vote](), q.Answer)
 }
 
 func TestFoldExpiredSignals(t *testing.T) {

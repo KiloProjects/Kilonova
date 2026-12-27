@@ -1,6 +1,6 @@
 // Package signals describes how a user worked on a problem ("Activity Data" in the
-// privacy policy) and how difficult they said it was. The types and rules here have no
-// dependencies; signalspg stores them.
+// privacy policy) and how difficult they said it was. The types and rules here do
+// not know about the database or the web; signalspg stores them.
 //
 // Activity Data is views and reveals: it stops when the user objects and is
 // folded into Aggregates before it is 12 months old. Votes are content the user submits:
@@ -11,7 +11,11 @@
 // the site has an IDE-like editor. It would have to go back into the privacy policy first.
 package signals
 
-import "time"
+import (
+	"time"
+
+	"github.com/KiloProjects/kilonova/util/opt"
+)
 
 const (
 	// ReportInterval is how much focused time the browser collects before reporting it.
@@ -73,15 +77,15 @@ const (
 )
 
 // Vote is a user's opinion of ProblemID, relative to the problem VersusProblemID or, when
-// that is nil, to what they usually solve.
+// that is None, to what they usually solve.
 type Vote struct {
-	UserID          int       `db:"user_id"`
-	ProblemID       int       `db:"problem_id"`
-	VersusProblemID *int      `db:"versus_problem_id"`
-	Answer          Answer    `db:"answer"`
-	UsedHelp        *bool     `db:"used_help"` // nil when not answered
-	Solved          bool      `db:"solved"`    // full score at the time of answering
-	CreatedAt       time.Time `db:"created_at"`
+	UserID          int              `db:"user_id"`
+	ProblemID       int              `db:"problem_id"`
+	VersusProblemID opt.Option[int]  `db:"versus_problem_id"`
+	Answer          Answer           `db:"answer"`
+	UsedHelp        opt.Option[bool] `db:"used_help"` // None when not answered
+	Solved          bool             `db:"solved"`    // full score at the time of answering
+	CreatedAt       time.Time        `db:"created_at"`
 }
 
 // Aggregate counts a problem's expired signals. It never includes the ones still stored.
