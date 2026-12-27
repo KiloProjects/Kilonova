@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"os"
 	"path"
 	"sync"
 	"time"
@@ -102,14 +101,29 @@ func (b *localBucket) Modtime(name string) (time.Time, error) {
 	return stat.ModTime(), nil
 }
 
+func (b *localBucket) SetModtime(name string, t time.Time) error {
+	return b.rootFS.Chtimes(b.filePath(name), t, t)
+}
+
+// WriteFile replaces the file in one step: submissions are evaluated concurrently, so one
+// can read a checker's binary while another one is compiling its new version.
 func (b *localBucket) WriteFile(name string, r io.Reader) error {
-	f, err := b.rootFS.OpenFile(b.filePath(name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	f, err := afero.TempFile(b.rootFS, b.name, "tmp-*")
 	if err != nil {
 		return err
 	}
 	_, err = io.Copy(f, r)
 	if err1 := f.Close(); err1 != nil && err == nil {
 		err = err1
+	}
+	if err == nil {
+		err = b.rootFS.Chmod(f.Name(), 0644)
+	}
+	if err == nil {
+		err = b.rootFS.Rename(f.Name(), b.filePath(name))
+	}
+	if err != nil {
+		b.rootFS.Remove(f.Name())
 	}
 	return err
 }

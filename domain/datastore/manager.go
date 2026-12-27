@@ -83,6 +83,7 @@ type Bucket interface {
 	Cache() bool
 	Statistics(refresh bool) *BucketStats
 	Modtime(name string) (time.Time, error)
+	SetModtime(name string, t time.Time) error
 	WriteFile(name string, r io.Reader) error
 	Reader(name string) (io.ReadSeekCloser, error)
 	RemoveFile(name string) error
