@@ -232,6 +232,23 @@ func (rt *Web) reevaluateSubmission(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/submissions/"+strconv.Itoa(util.Submission(r).ID), http.StatusFound)
 }
 
+func (rt *Web) cancelSubmission(w http.ResponseWriter, r *http.Request) {
+	if !user.UserBrief(r).IsAdmin() {
+		rt.statusPage(w, r, 403, "You can't cancel this submission!")
+		return
+	}
+
+	if err := rt.base.CancelSubmission(r.Context(), util.Submission(r).ID); err != nil {
+		msg := "Could not cancel submission"
+		if kilonova.ErrorCode(err) == http.StatusConflict {
+			msg = err.Error()
+		}
+		rt.statusPage(w, r, kilonova.ErrorCode(err), msg)
+		return
+	}
+	w.Header().Set("HX-Refresh", "true")
+}
+
 func (rt *Web) createPaste(w http.ResponseWriter, r *http.Request) {
 	if !util.Submission(r).IsEditor(user.UserBrief(r)) {
 		rt.statusPage(w, r, 403, "You can't create a paste for this submission!")

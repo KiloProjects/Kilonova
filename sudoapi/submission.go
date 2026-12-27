@@ -500,7 +500,30 @@ func (s *BaseAPI) DeleteSubmission(ctx context.Context, subID int) error {
 		slog.WarnContext(ctx, "Couldn't delete submission", slog.Any("err", err), slog.Int("subID", subID))
 		return fmt.Errorf("failed to delete submission")
 	}
+	// Only now: a submission the grader is just taking from the queue is checked again before it runs.
+	s.cancelEvaluation(subID)
 	return nil
+}
+
+// CancelSubmission stops the evaluation of a submission, or takes it out of the queue.
+func (s *BaseAPI) CancelSubmission(ctx context.Context, subID int) error {
+	cancelled, err := s.db.CancelSubmission(ctx, subID)
+	if err == nil && s.cancelEvaluation(subID) {
+		// Again: the grader may have marked it as working in between.
+		_, err = s.db.CancelSubmission(ctx, subID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "Couldn't cancel submission", slog.Any("err", err), slog.Int("subID", subID))
+		return fmt.Errorf("couldn't cancel submission: %w", err)
+	}
+	if !cancelled {
+		return Statusf(409, "The submission is already evaluated")
+	}
+	return nil
+}
+
+func (s *BaseAPI) cancelEvaluation(subID int) bool {
+	return s.grader != nil && s.grader.Cancel(subID)
 }
 
 func (s *BaseAPI) ResetProblemSubmissions(ctx context.Context, problem *kilonova.Problem) error {

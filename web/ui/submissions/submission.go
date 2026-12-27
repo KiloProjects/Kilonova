@@ -78,6 +78,10 @@ func Submission(ctx context.Context, params SubmissionPageParams) Node {
 		}),
 		ui.ButtonRow(Class("my-2"), Iff(u != nil, func() Node {
 			return Group{
+				If(u.IsAdmin() && sub.Status != kilonova.StatusFinished,
+					ui.Button(ui.Danger, Attr("hx-post", fmt.Sprintf("/submissions/%d/cancel", sub.ID)), Attr("hx-swap", "none"),
+						Attr("hx-confirm", ui.TS(ctx, "subCancelConfirm")), ui.T(ctx, "cancelSub")),
+				),
 				If(sub.CanDelete(u), Group{
 					ui.Button(ui.Danger, Attr("hx-delete", fmt.Sprintf("/submissions/%d", sub.ID)),
 						Attr("hx-target", "body"), Attr("hx-swap", "outerHTML"), Attr("hx-confirm", ui.TS(ctx, "subDeleteConfirm")),
@@ -310,7 +314,7 @@ func summary(ctx context.Context, sub *kilonova.FullSubmission, pasteAuthor *kil
 			row("uploadDate", ui.ServerTimestamp(sub.CreatedAt)),
 			If(graded && sub.SubmissionType == kilonova.EvalTypeClassic,
 				row("score", ui.Badge(Class("score-cell"), Data("score", sub.Score.String()), ui.Score(sub.Problem, &sub.Score, false)))),
-			If(graded && sub.SubmissionType != kilonova.EvalTypeClassic, row("verdict", ui.Badge(icpcVerdict(ctx, sub)))),
+			If(graded && (sub.SubmissionType != kilonova.EvalTypeClassic || cancelled(&sub.Submission)), row("verdict", ui.Badge(icpcVerdict(ctx, sub)))),
 			If(graded, row("time", dashOr(sub.MaxTime, func() string { return fmt.Sprint(math.Floor(sub.MaxTime*1000)) + " ms" }))),
 			If(graded, row("memory", dashOr(float64(sub.MaxMemory), func() string { return humanize.IBytes(uint64(sub.MaxMemory * 1024)) }))),
 			If(sub.Problem.DefaultPoints.IsPositive(), row("defaultPoints", Text(sub.Problem.DefaultPoints.String()))),
@@ -324,6 +328,10 @@ func summary(ctx context.Context, sub *kilonova.FullSubmission, pasteAuthor *kil
 			}),
 		)),
 	)
+}
+
+func cancelled(sub *kilonova.Submission) bool {
+	return sub.ICPCVerdict != nil && *sub.ICPCVerdict == kilonova.CancelledVerdict
 }
 
 func icpcVerdict(ctx context.Context, sub *kilonova.FullSubmission) Node {

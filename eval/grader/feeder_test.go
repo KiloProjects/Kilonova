@@ -3,6 +3,7 @@ package grader
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -152,6 +153,57 @@ func TestFeeder(t *testing.T) {
 			require.NoError(c, err)
 			require.Equal(c, kilonova.StatusFinished, sub.Status)
 		}, 3*time.Second, 5*time.Millisecond)
+		cancel()
+		h.Close(t.Context())
+	})
+
+	t.Run("cancel and delete", func(t *testing.T) {
+		env.Exec(`DELETE FROM submissions; INSERT INTO submissions (id, user_id, problem_id, language, status)
+			SELECT i, 3, 1, 'cpp17', 'waiting' FROM generate_series(1, 5) i`)
+		e, h, cancel := start(t, 2)
+		defer cancel()
+		env.Base.RegisterGrader(h)
+		defer env.Base.RegisterGrader(nil)
+		eventually(t, e, 2, 0)
+		inFlight := func() int {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return len(h.inFlight)
+		}
+
+		// A queued one leaves the queue, and those in flight go on.
+		require.NoError(t, env.Base.CancelSubmission(env.Ctx(), 3))
+		require.Equal(t, 2, inFlight())
+		// One in flight makes room for the next in the queue, which is 4.
+		require.NoError(t, env.Base.CancelSubmission(env.Ctx(), 1))
+		eventuallyOrder := func(want ...int) {
+			t.Helper()
+			require.Eventually(t, func() bool {
+				e.mu.Lock()
+				defer e.mu.Unlock()
+				return slices.Equal(want, slices.Sorted(slices.Values(e.order)))
+			}, 3*time.Second, 5*time.Millisecond)
+		}
+		eventuallyOrder(1, 2, 4)
+		require.NoError(t, env.Base.DeleteSubmission(env.Ctx(), 2))
+		eventuallyOrder(1, 2, 4, 5)
+
+		for id, status := range map[int]kilonova.Status{1: kilonova.StatusFinished, 3: kilonova.StatusFinished, 4: kilonova.StatusWorking, 5: kilonova.StatusWorking} {
+			sub, err := env.Base.RawSubmission(env.Ctx(), id)
+			require.NoError(t, err)
+			require.Equal(t, status, sub.Status, id)
+			require.Equal(t, status == kilonova.StatusFinished, sub.ICPCVerdict != nil && *sub.ICPCVerdict == kilonova.CancelledVerdict, id)
+		}
+		require.Equal(t, 409, kilonova.ErrorCode(env.Base.CancelSubmission(env.Ctx(), 1)))
+		require.Equal(t, 409, kilonova.ErrorCode(env.Base.CancelSubmission(env.Ctx(), 2)), "deleted")
+
+		// What the queue held when it was read is checked again before it runs.
+		env.Exec(`INSERT INTO submissions (id, user_id, problem_id, language, status) VALUES (6, 3, 1, 'cpp17', 'finished')`)
+		for _, id := range []int{6, 7} {
+			sub, err := h.prepare(env.Ctx(), &kilonova.Submission{ID: id, Status: kilonova.StatusWaiting}, false)
+			require.NoError(t, err)
+			require.Nil(t, sub)
+		}
 		cancel()
 		h.Close(t.Context())
 	})

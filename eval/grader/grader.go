@@ -170,6 +170,11 @@ func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, unit *dispatc
 	sh.pb = problem
 	sh.settings = problemSettings
 	sh.files = files
+	defer func() {
+		if err := base.DataStore().Compilations().RemoveFile(fmt.Sprintf("%d.bin", sub.ID)); err != nil {
+			slog.WarnContext(ctx, "Couldn't remove compilation artifact", slog.Any("err", err))
+		}
+	}()
 	if err := sh.compileSubmission(ctx); err != nil {
 		if kilonova.ErrorCode(err) != 204 { // Skip
 			slog.WarnContext(ctx, "Non-skip error code", slog.Any("err", err))
@@ -209,10 +214,6 @@ func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, unit *dispatc
 	if err := sh.evaluate(ctx, checker, subTests); err != nil {
 		slog.WarnContext(ctx, "Couldn't evaluate submission", slog.Any("err", err))
 		return err
-	}
-
-	if err := base.DataStore().Compilations().RemoveFile(fmt.Sprintf("%d.bin", sub.ID)); err != nil {
-		slog.WarnContext(ctx, "Couldn't remove compilation artifact", slog.Any("err", err))
 	}
 
 	if err := checker.Cleanup(ctx); err != nil {

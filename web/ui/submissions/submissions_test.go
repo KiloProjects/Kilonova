@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
 	"github.com/KiloProjects/kilonova/sudoapi"
 	"github.com/KiloProjects/kilonova/web/ui/uitest"
@@ -27,6 +28,25 @@ func TestSubmission(t *testing.T) {
 	t.Run("polls every second until finished", func(t *testing.T) {
 		uitest.Contains(t, uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: fullSub(kilonova.StatusWorking), LanguageFormatter: lang})), `hx-trigger="kn-poll, every 1s"`)
 		uitest.Contains(t, uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: fullSub(kilonova.StatusFinished), LanguageFormatter: lang})), `hx-trigger="kn-poll"`)
+	})
+	t.Run("only admins can cancel, and only while it is unfinished", func(t *testing.T) {
+		const button = `hx-post="/submissions/5/cancel"`
+		render := func(admin bool, status kilonova.Status) string {
+			ctx := context.WithValue(uitest.Ctx("en"), user.AuthedUserKey, &kilonova.UserBrief{ID: 1, Admin: admin})
+			sub := fullSub(status)
+			sub.ProblemEditor = true
+			return uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: sub, LanguageFormatter: lang}))
+		}
+		uitest.Contains(t, render(true, kilonova.StatusWorking), button)
+		uitest.Contains(t, render(true, kilonova.StatusWaiting), button)
+		uitest.NotContains(t, render(true, kilonova.StatusFinished), button)
+		uitest.NotContains(t, render(false, kilonova.StatusWorking), button)
+	})
+	t.Run("a cancelled classic submission says so", func(t *testing.T) {
+		sub := fullSub(kilonova.StatusFinished)
+		uitest.NotContains(t, uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: sub, LanguageFormatter: lang})), "Evaluation cancelled")
+		sub.ICPCVerdict = new(kilonova.CancelledVerdict)
+		uitest.Contains(t, uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: sub, LanguageFormatter: lang})), "Evaluation cancelled")
 	})
 	t.Run("code is escaped by the highlighter", func(t *testing.T) {
 		sub := fullSub(kilonova.StatusFinished)

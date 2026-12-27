@@ -38,6 +38,9 @@ type Submissions struct {
 
 type Grader interface {
 	Wake()
+	// Cancel interrupts the evaluation of a submission and reports whether there was one.
+	// It does not wait for it to end, but whatever it had left to store is dropped.
+	Cancel(subID int) bool
 }
 
 type BaseAPI struct {

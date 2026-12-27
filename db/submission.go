@@ -205,6 +205,36 @@ func (s *DB) ClearUserContestSubmissions(ctx context.Context, contestID, userID 
 	return err
 }
 
+// CancelSubmission finishes an unfinished submission without points and reports whether it was
+// unfinished. One that was only queued for re-evaluation keeps the results it still has.
+func (s *DB) CancelSubmission(ctx context.Context, id int) (cancelled bool, err error) {
+	err = pgx.BeginFunc(ctx, s.conn, func(tx pgx.Tx) error {
+		var keepResults bool
+		err := tx.QueryRow(ctx, `SELECT status = 'reevaling' AND NOT EXISTS (SELECT 1 FROM submission_tests WHERE submission_id = $1 AND NOT done)
+			FROM submissions WHERE id = $1 AND status <> 'finished' FOR UPDATE`, id).Scan(&keepResults)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		cancelled = true
+		if keepResults {
+			_, err := tx.Exec(ctx, "UPDATE submissions SET status = 'finished' WHERE id = $1", id)
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE submissions SET status = 'finished', score = 0, icpc_verdict = $2 WHERE id = $1", id, kilonova.CancelledVerdict); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE submission_subtasks SET final_percentage = 0 WHERE submission_id = $1", id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE submission_tests SET done = true, skipped = true, verdict = 'translate:skipped' WHERE submission_id = $1 AND NOT done", id)
+		return err
+	})
+	return cancelled && err == nil, err
+}
+
 func (s *DB) DeleteSubmission(ctx context.Context, id int) error {
 	_, err := s.conn.Exec(ctx, "DELETE FROM submissions WHERE id = $1", id)
 	return err

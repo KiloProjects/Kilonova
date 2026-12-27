@@ -242,6 +242,7 @@ func (rt *Web) Handler() http.Handler {
 				r.Post("/paste", rt.createPaste)
 				r.Delete("/", rt.deleteSubmission)
 				r.Post("/reevaluate", rt.reevaluateSubmission)
+				r.Post("/cancel", rt.cancelSubmission)
 			})
 		})
 

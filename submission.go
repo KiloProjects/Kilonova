@@ -20,6 +20,9 @@ const (
 	StatusReevaling Status = "reevaling"
 )
 
+// CancelledVerdict is the ICPCVerdict of a submission whose evaluation was cancelled, whatever its type.
+const CancelledVerdict = "test_verdict.cancelled"
+
 type EvalType string
 
 const (

@@ -1220,6 +1220,10 @@ ro = "Submisie încărcată"
 en = "Remove submission"
 ro = "Ștergere submisie"
 
+[cancelSub]
+en = "Cancel evaluation"
+ro = "Anulare evaluare"
+
 [reevaluate]
 en = "Reevaluate submission"
 ro = "Reevaluare submisie"
@@ -1958,6 +1962,10 @@ ro = "Ești sigur că vrei să ștergi această etichetă?"
 [pasteDeleteConfirm]
 en = "Are you sure you want to delete this paste?"
 ro = "Ești sigur că vrei să ștergi acest paste?"
+
+[subCancelConfirm]
+en = "Are you sure you want to cancel the evaluation of this submission? It will get 0 points, unless it was only waiting to be reevaluated."
+ro = "Ești sigur că vrei să anulezi evaluarea acestei submisii? Va primi 0 puncte, cu excepția cazului în care doar aștepta reevaluarea."
 
 [subDeleteConfirm]
 en = "Are you sure you want to delete this submission?"
@@ -2900,6 +2908,10 @@ ro = "Eroare internă"
 [test_verdict.compile_error]
 en = "Compile error"
 ro = "Eroare de compilare"
+
+[test_verdict.cancelled]
+en = "Evaluation cancelled"
+ro = "Evaluare anulată"
 
 [test_verdict.skipped]
 en = "Skipped"

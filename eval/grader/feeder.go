@@ -43,8 +43,13 @@ type Handler struct {
 	stopped chan struct{} // closed once Start has returned
 
 	mu         sync.Mutex
-	inFlight   map[int]bool // submission ID -> whether it is a re-evaluation
-	lastReeval bool         // whether the last admitted submission was one; used by feed alone
+	inFlight   map[int]*evaluation // by submission ID
+	lastReeval bool                // whether the last admitted submission was one; used by feed alone
+}
+
+type evaluation struct {
+	reeval bool
+	cancel context.CancelFunc
 }
 
 // initLogger opens grader.log once per process; Backend and every Handler share it.
@@ -69,7 +74,7 @@ func NewHandler(base *sudoapi.BaseAPI) (*Handler, error) {
 	initLogger()
 	return &Handler{
 		base: base, wakeChan: make(chan struct{}, 1),
-		stopped: make(chan struct{}), inFlight: make(map[int]bool),
+		stopped: make(chan struct{}), inFlight: make(map[int]*evaluation),
 	}, nil
 }
 
@@ -78,6 +83,17 @@ func (h *Handler) Wake() {
 	case h.wakeChan <- struct{}{}:
 	default:
 	}
+}
+
+// Cancel implements [sudoapi.Grader].
+func (h *Handler) Cancel(subID int) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ev, ok := h.inFlight[subID]
+	if ok {
+		ev.cancel()
+	}
+	return ok
 }
 
 func (h *Handler) runSubmission(ctx context.Context, unit *dispatch.Unit, langMgr eval.LanguageManager, sub *kilonova.Submission) {
@@ -95,8 +111,8 @@ func (h *Handler) places(limit int) (total, reevals int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	total, reevals = limit-len(h.inFlight), max(1, limit/8)
-	for _, reeval := range h.inFlight {
-		if reeval {
+	for _, ev := range h.inFlight {
+		if ev.reeval {
 			reevals--
 		}
 	}
@@ -157,37 +173,57 @@ func (h *Handler) nextSubmissions(ctx context.Context, reeval bool, count int) (
 }
 
 func (h *Handler) admit(ctx context.Context, runner *dispatch.Runner, wg *sync.WaitGroup, sub *kilonova.Submission, reeval bool) {
-	if reeval {
-		if err := h.base.ResetSubmission(ctx, sub.ID); err != nil {
-			slog.WarnContext(ctx, "Couldn't reset submission", slog.Any("err", err))
-			return
-		}
-		if fresh, err := h.base.RawSubmission(ctx, sub.ID); err != nil {
-			slog.WarnContext(ctx, "Error refetching submission for reeval", slog.Any("err", err))
-		} else {
-			sub = fresh
-		}
-	}
-	if err := h.base.UpdateSubmission(ctx, sub.ID, workingUpdate); err != nil {
-		slog.WarnContext(ctx, "Couldn't mark submission as working", slog.Any("err", err))
-		return
+	// In flight from here on, so that Cancel reaches it while it is being prepared.
+	ctx, cancel := context.WithCancel(ctx)
+	h.mu.Lock()
+	h.inFlight[sub.ID] = &evaluation{reeval, cancel}
+	h.mu.Unlock()
+	leave := func() {
+		cancel()
+		h.mu.Lock()
+		delete(h.inFlight, sub.ID)
+		h.mu.Unlock()
 	}
 
-	h.mu.Lock()
-	h.inFlight[sub.ID] = reeval
-	h.mu.Unlock()
+	sub, err := h.prepare(ctx, sub, reeval)
+	if err != nil || sub == nil {
+		if err != nil {
+			slog.WarnContext(ctx, "Couldn't prepare submission for evaluation", slog.Any("err", err))
+		}
+		leave()
+		return
+	}
 	h.lastReeval = reeval
 
 	unit := runner.Admit()
 	wg.Go(func() {
 		defer func() {
-			h.mu.Lock()
-			delete(h.inFlight, sub.ID)
-			h.mu.Unlock()
+			leave()
 			h.Wake()
 		}()
 		h.execute(ctx, unit, sub)
 	})
+}
+
+// prepare marks a submission from the queue as working. It returns nil if the submission
+// was cancelled or deleted since the queue was read.
+func (h *Handler) prepare(ctx context.Context, queued *kilonova.Submission, reeval bool) (*kilonova.Submission, error) {
+	sub, err := h.base.RawSubmission(ctx, queued.ID)
+	if kilonova.ErrorCode(err) == 404 || err == nil && sub.Status != queued.Status {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if reeval {
+		if err := h.base.ResetSubmission(ctx, sub.ID); err != nil {
+			return nil, err
+		}
+		if sub, err = h.base.RawSubmission(ctx, sub.ID); err != nil {
+			return nil, err
+		}
+	}
+	return sub, h.base.UpdateSubmission(ctx, sub.ID, workingUpdate)
 }
 
 // handle feeds submissions until ctx ends, then waits for those in flight: their tasks are cancelled with ctx.

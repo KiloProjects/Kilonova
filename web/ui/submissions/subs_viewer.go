@@ -178,6 +178,9 @@ func rezStr(ctx context.Context, count int, truncated bool) string {
 func submissionStatus(ctx context.Context, sub *kilonova.Submission, problem *kilonova.Problem) string {
 	switch sub.Status {
 	case kilonova.StatusFinished:
+		if cancelled(sub) {
+			return icpcVerdictText(ctx, *sub.ICPCVerdict)
+		}
 		if sub.SubmissionType == kilonova.EvalTypeClassic {
 			afterText := " " + ui.TS(ctx, "points")
 			if problem != nil && math.Abs(problem.ScoreScale.InexactFloat64()-100.0) > 0.01 {
