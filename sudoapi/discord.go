@@ -39,11 +39,12 @@ func (s *BaseAPI) GetDiscordIdentity(ctx context.Context, userID int) (*discordg
 	if !s.discord.Enabled() {
 		return nil, nil
 	}
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &userID})
+	lookup, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{ID: &userID})
 	if err != nil {
 		return nil, fmt.Errorf("could not get user: %w", err)
 	}
-	if user == nil || user.DiscordID == nil {
+	user, ok := lookup.Get()
+	if !ok || user.DiscordID == nil {
 		return nil, nil
 	}
 	dUser, err := s.discord.User(*user.DiscordID)
@@ -54,8 +55,9 @@ func (s *BaseAPI) GetDiscordIdentity(ctx context.Context, userID int) (*discordg
 }
 
 func (s *BaseAPI) UnlinkDiscordIdentity(ctx context.Context, userID int) error {
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &userID})
-	if err != nil || user == nil {
+	lookup, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{ID: &userID})
+	user, ok := lookup.Get()
+	if err != nil || !ok {
 		return fmt.Errorf("could not get user: %w", err)
 	}
 	if user.DiscordID == nil {
@@ -99,8 +101,8 @@ func (s *BaseAPI) HandleDiscordCallback(w http.ResponseWriter, r *http.Request) 
 	}
 
 	userAttr := slog.Any("userID", uid)
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &uid})
-	if err == nil && user != nil {
+	lookup, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{ID: &uid})
+	if user, ok := lookup.Get(); err == nil && ok {
 		userAttr = slog.Any("user", user.Brief())
 	}
 	s.LogVerbose(ctx, "User linked Discord identity", userAttr, slog.String("discord_id", dUser.ID), slog.String("discord_user", dUser.Mention()))

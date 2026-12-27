@@ -63,26 +63,27 @@ const (
 var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("kilonova"), bcrypt.DefaultCost)
 
 func (s *BaseAPI) checkLogin(ctx context.Context, uname, pwd string) (*kilonova.UserFull, error) {
-	userFull, err := s.userRepo.User(ctx, kilonova.UserFilter{Name: &uname})
+	lookup, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Name: &uname})
 	if err != nil {
 		slog.WarnContext(ctx, "Could not get user by username", slog.Any("err", err))
 		return nil, Statusf(400, "Invalid login details")
 	}
 	// Maybe the user is trying to log in by email
-	if userFull == nil {
-		userFull, err = s.userRepo.User(ctx, kilonova.UserFilter{Email: &uname})
+	if !lookup.IsSome() {
+		lookup, err = s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Email: &uname})
 		if err != nil {
 			slog.WarnContext(ctx, "Could not get user by email", slog.Any("err", err))
 			return nil, Statusf(400, "Invalid login details")
 		}
 	}
 
-	if userFull == nil {
+	userFull, ok := lookup.Get()
+	if !ok {
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(pwd))
 		return nil, Statusf(400, "Invalid login details")
 	}
 
-	hashedPassword, err := s.userRepo.HashedPassword(ctx, userFull.ID)
+	hashedPassword, err := s.userRepo.HashedPassword(ctx, s.pgx.Pool(), userFull.ID)
 	if err != nil {
 		return nil, Statusf(400, "Invalid login details")
 	}
@@ -95,7 +96,7 @@ func (s *BaseAPI) checkLogin(ctx context.Context, uname, pwd string) (*kilonova.
 		return nil, ErrUnknownError
 	}
 
-	return userFull, nil
+	return &userFull, nil
 }
 
 // Signup
@@ -122,7 +123,7 @@ func (s *BaseAPI) Signup(ctx context.Context, email, uname, pwd, lang string, th
 		return -1, Statusf(400, "Invalid email.")
 	}
 
-	if exists, err := s.userRepo.UserExists(ctx, uname, email); err != nil || exists {
+	if exists, err := s.userRepo.UserExists(ctx, s.pgx.Pool(), uname, email); err != nil || exists {
 		return -1, Statusf(400, "User matching email or username already exists!")
 	}
 
@@ -160,7 +161,7 @@ func (s *BaseAPI) Signup(ctx context.Context, email, uname, pwd, lang string, th
 
 func (s *BaseAPI) LogSignup(ctx context.Context, userID int, ip *netip.Addr, userAgent *string) error {
 	//nolint:staticcheck
-	if err := s.userRepo.LogSignup(ctx, userID, ip, userAgent); err != nil {
+	if err := s.userRepo.LogSignup(ctx, s.pgx.Pool(), userID, ip, userAgent); err != nil {
 		return fmt.Errorf("could not log signup: %w", err)
 	}
 	return nil

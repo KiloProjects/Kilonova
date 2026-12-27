@@ -44,7 +44,7 @@ func (s *DB) internalToPaste(ctx context.Context, p *dbPaste) (*kilonova.Submiss
 	if p == nil {
 		return nil, nil
 	}
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &p.UserID})
+	user, err := s.userRepo.User(ctx, s.conn, kilonova.UserFilter{ID: &p.UserID})
 	if err != nil {
 		return nil, err
 	}
@@ -55,6 +55,6 @@ func (s *DB) internalToPaste(ctx context.Context, p *dbPaste) (*kilonova.Submiss
 	return &kilonova.SubmissionPaste{
 		ID:         p.ID,
 		Submission: sub,
-		Author:     user.Brief(),
+		Author:     user.AsPtr().Brief(),
 	}, nil
 }

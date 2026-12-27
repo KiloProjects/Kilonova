@@ -47,7 +47,7 @@ type BaseAPI struct {
 	// stmtRenderers binds an HTML renderer to each statement format whose view is HTML.
 	stmtRenderers map[string]statementRenderer
 
-	userRepo   *userpg.Repository
+	userRepo   userpg.Repository
 	signalRepo signalspg.Repository
 	focusClock *focusClock
 
@@ -130,7 +130,6 @@ func GetBaseAPI(ctx context.Context, pgx *postgres.DB, mgr *datastore.Manager, m
 
 		mgr: mgr,
 
-		userRepo:   userpg.NewRepository(pgx),
 		focusClock: newFocusClock(),
 
 		sessionUserCache: nil,

@@ -2,39 +2,33 @@ package userpg
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"strings"
 	"time"
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/infra/postgres"
+	"github.com/KiloProjects/kilonova/util/opt"
+	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Repository struct {
-	conn *pgxpool.Pool
-}
+type Repository struct{}
 
-func NewRepository(conn *postgres.DB) *Repository {
-	return &Repository{conn: conn.Pool()}
-}
-
-// User looks up a user by ID.
-func (s *Repository) User(ctx context.Context, filter kilonova.UserFilter) (*kilonova.UserFull, error) {
+// User looks up the first user, by ID, that matches filter.
+func (repo Repository) User(ctx context.Context, r postgres.Reader, filter kilonova.UserFilter) (opt.Option[kilonova.UserFull], error) {
 	filter.Limit = 1
-	users, err := s.Users(ctx, filter)
+	users, err := repo.Users(ctx, r, filter)
 	if err != nil || len(users) == 0 {
-		return nil, err
+		return opt.None[kilonova.UserFull](), err
 	}
-	return users[0], nil
+	return opt.Some(*users[0]), nil
 }
 
-func (s *Repository) HashedPassword(ctx context.Context, userID int) (string, error) {
+func (Repository) HashedPassword(ctx context.Context, r postgres.Reader, userID int) (string, error) {
 	var password string
-	err := s.conn.QueryRow(ctx, "SELECT password FROM users WHERE id = $1", userID).Scan(&password)
+	err := r.QueryRow(ctx, "SELECT password FROM users WHERE id = $1", userID).Scan(&password)
 	if err != nil {
 		return "", err
 	}
@@ -42,7 +36,7 @@ func (s *Repository) HashedPassword(ctx context.Context, userID int) (string, er
 }
 
 // Users retrieves users based on a filter.
-func (s *Repository) Users(ctx context.Context, filter kilonova.UserFilter) ([]*kilonova.UserFull, error) {
+func (Repository) Users(ctx context.Context, r postgres.Reader, filter kilonova.UserFilter) ([]*kilonova.UserFull, error) {
 	sb := sq.Select("*").From("users")
 	sb = userFilterQuery(&filter, sb)
 	query, args, err := sb.OrderBy("id ASC").ToSql()
@@ -50,21 +44,12 @@ func (s *Repository) Users(ctx context.Context, filter kilonova.UserFilter) ([]*
 		return nil, err
 	}
 
-	rows, _ := s.conn.Query(ctx, query, args...)
-	users, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[User])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.UserFull{}, nil
-	}
-
-	usersFull := make([]*kilonova.UserFull, len(users))
-	for i := range users {
-		usersFull[i] = users[i].Full()
-	}
-	return usersFull, err
+	users, err := postgres.CollectPtr[User](ctx, r, query, args...)
+	return slicealg.Map(users, (*User).Full), err
 }
 
 // CountUsers retrieves the number of users matching a filter. It ignores the limit fields in `filter`.
-func (s *Repository) CountUsers(ctx context.Context, filter kilonova.UserFilter) (int, error) {
+func (Repository) CountUsers(ctx context.Context, r postgres.Reader, filter kilonova.UserFilter) (int, error) {
 	sb := sq.Select("COUNT(*)").From("users")
 	sb = userFilterQuery(&filter, sb).RemoveLimit().RemoveOffset()
 	query, args, err := sb.ToSql()
@@ -73,62 +58,48 @@ func (s *Repository) CountUsers(ctx context.Context, filter kilonova.UserFilter)
 	}
 
 	var count int
-	err = s.conn.QueryRow(ctx, query, args...).Scan(&count)
+	err = r.QueryRow(ctx, query, args...).Scan(&count)
 	return count, err
 }
 
 // UserExists says whether or not a user matches either a specific username (case-insensitive), either a specific email address.
-func (s *Repository) UserExists(ctx context.Context, username string, email string) (bool, error) {
-	count, err := s.CountUsers(ctx, kilonova.UserFilter{Name: &username})
+func (repo Repository) UserExists(ctx context.Context, r postgres.Reader, username string, email string) (bool, error) {
+	count, err := repo.CountUsers(ctx, r, kilonova.UserFilter{Name: &username})
 	if err == nil && count > 0 {
 		return true, nil
 	}
-	count, err = s.CountUsers(ctx, kilonova.UserFilter{Email: &email})
+	count, err = repo.CountUsers(ctx, r, kilonova.UserFilter{Email: &email})
 	return count > 0, err
 }
 
-func (s *Repository) LastUsernameChange(ctx context.Context, userID int) (time.Time, error) {
+func (Repository) LastUsernameChange(ctx context.Context, r postgres.Reader, userID int) (time.Time, error) {
 	var changedAt time.Time
-	err := s.conn.QueryRow(ctx, "SELECT MAX(changed_at) FROM username_change_history WHERE user_id = $1", userID).Scan(&changedAt)
+	err := r.QueryRow(ctx, "SELECT MAX(changed_at) FROM username_change_history WHERE user_id = $1", userID).Scan(&changedAt)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return time.Now(), nil
-		}
 		return time.Now(), err
 	}
 	return changedAt, nil
 }
 
-func (s *Repository) NameUsedBefore(ctx context.Context, name string) (bool, error) {
+func (Repository) NameUsedBefore(ctx context.Context, r postgres.Reader, name string) (bool, error) {
 	var cnt int
-	err := s.conn.QueryRow(ctx, "SELECT COUNT(name) FROM username_change_history WHERE lower(name) = lower($1)", name).Scan(&cnt)
+	err := r.QueryRow(ctx, "SELECT COUNT(name) FROM username_change_history WHERE lower(name) = lower($1)", name).Scan(&cnt)
 	if err != nil {
 		return true, err
 	}
 	return cnt > 0, nil
 }
 
-func (s *Repository) UsernameChangeHistory(ctx context.Context, userID int) ([]*kilonova.UsernameChange, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM username_change_history WHERE user_id = $1 ORDER BY changed_at DESC", userID)
-	changes, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[kilonova.UsernameChange])
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return []*kilonova.UsernameChange{}, nil
-		}
-		return nil, err
-	}
-	return changes, nil
+func (Repository) UsernameChangeHistory(ctx context.Context, r postgres.Reader, userID int) ([]*kilonova.UsernameChange, error) {
+	return postgres.CollectPtr[kilonova.UsernameChange](ctx, r, "SELECT * FROM username_change_history WHERE user_id = $1 ORDER BY changed_at DESC", userID)
 }
 
-func (s *Repository) HistoricalUsernameHolders(ctx context.Context, name string) ([]int, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT user_id, MAX(changed_at) FROM username_change_history WHERE lower(name) = lower($1) GROUP BY user_id ORDER BY MAX(changed_at) DESC", name)
+func (Repository) HistoricalUsernameHolders(ctx context.Context, r postgres.Reader, name string) ([]int, error) {
+	rows, _ := r.Query(ctx, "SELECT user_id, MAX(changed_at) FROM username_change_history WHERE lower(name) = lower($1) GROUP BY user_id ORDER BY MAX(changed_at) DESC", name)
 	entries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
 		UserID    int
 		ChangedAt time.Time
 	}])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []int{}, nil
-	}
 	ids := make([]int, len(entries))
 	for i := range ids {
 		ids[i] = entries[i].UserID
@@ -138,7 +109,7 @@ func (s *Repository) HistoricalUsernameHolders(ctx context.Context, name string)
 
 // UpdateUser updates a user.
 // Returns ENOTFOUND if the user does not exist
-func (s *Repository) UpdateUser(ctx context.Context, id int, upd kilonova.UserFullUpdate) error {
+func (Repository) UpdateUser(ctx context.Context, w postgres.Writer, id int, upd kilonova.UserFullUpdate) error {
 	updQuery := sq.Update("users").Where(sq.Eq{"id": id})
 
 	if v := upd.Name; v != nil {
@@ -194,43 +165,43 @@ func (s *Repository) UpdateUser(ctx context.Context, id int, upd kilonova.UserFu
 		return err
 	}
 
-	_, err = s.conn.Exec(ctx, query, args...)
+	_, err = w.Exec(ctx, query, args...)
 	return err
 }
 
-func (s *Repository) UpdateUserPasswordHash(ctx context.Context, userID int, hash string) error {
-	_, err := s.conn.Exec(ctx, "UPDATE users SET password = $1 WHERE id = $2", hash, userID)
+func (Repository) UpdateUserPasswordHash(ctx context.Context, w postgres.Writer, userID int, hash string) error {
+	_, err := w.Exec(ctx, "UPDATE users SET password = $1 WHERE id = $2", hash, userID)
 	return err
 }
 
 // DeleteUser permanently deletes a user from the system.
-func (s *Repository) DeleteUser(ctx context.Context, id int) error {
-	_, err := s.conn.Exec(ctx, "DELETE FROM users WHERE id = $1", id)
+func (Repository) DeleteUser(ctx context.Context, w postgres.Writer, id int) error {
+	_, err := w.Exec(ctx, "DELETE FROM users WHERE id = $1", id)
 	return err
 }
 
 // CreateUser creates a new user with the specified data.
-func (s *Repository) CreateUser(ctx context.Context, name, passwordHash, email, preferredLanguage string, theme kilonova.PreferredTheme, displayName string, bio string, generated bool) (int, error) {
+func (Repository) CreateUser(ctx context.Context, w postgres.Writer, name, passwordHash, email, preferredLanguage string, theme kilonova.PreferredTheme, displayName string, bio string, generated bool) (int, error) {
 	if name == "" || passwordHash == "" || email == "" || preferredLanguage == "" {
 		return -1, kilonova.ErrMissingRequired
 	}
 
 	var id = -1
-	err := s.conn.QueryRow(ctx,
+	err := w.QueryRow(ctx,
 		"INSERT INTO users (name, email, password, preferred_language, preferred_theme, display_name, generated, verified_email, bio) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
 		name, email, passwordHash, preferredLanguage, theme, displayName, generated, generated, bio, // generated is for both generated and verified_email!
 	).Scan(&id)
 	return id, err
 }
 
-func (s *Repository) LogSignup(ctx context.Context, userID int, ip *netip.Addr, userAgent *string) error {
-	_, err := s.conn.Exec(ctx, `INSERT INTO signup_logs (user_id, ip_addr, user_agent) VALUES ($1, $2, $3)`, userID, ip, userAgent)
+func (Repository) LogSignup(ctx context.Context, w postgres.Writer, userID int, ip *netip.Addr, userAgent *string) error {
+	_, err := w.Exec(ctx, `INSERT INTO signup_logs (user_id, ip_addr, user_agent) VALUES ($1, $2, $3)`, userID, ip, userAgent)
 	return err
 }
 
-func (s *Repository) CountSignups(ctx context.Context, ip netip.Addr, since time.Time) (int, error) {
+func (Repository) CountSignups(ctx context.Context, r postgres.Reader, ip netip.Addr, since time.Time) (int, error) {
 	var cnt int
-	err := s.conn.QueryRow(ctx, "SELECT COUNT(*) FROM signup_logs WHERE ip_addr = $1 AND created_at >= $2", ip, since).Scan(&cnt)
+	err := r.QueryRow(ctx, "SELECT COUNT(*) FROM signup_logs WHERE ip_addr = $1 AND created_at >= $2", ip, since).Scan(&cnt)
 	if err != nil {
 		return -1, err
 	}

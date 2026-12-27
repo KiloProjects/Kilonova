@@ -37,8 +37,8 @@ func (s *BaseAPI) UserBrief(ctx context.Context, id int) (*kilonova.UserBrief, e
 }
 
 func (s *BaseAPI) UserFull(ctx context.Context, id int) (*kilonova.UserFull, error) {
-	userFull, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &id})
-	if err != nil || userFull == nil {
+	userFull, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{ID: &id})
+	if err != nil || !userFull.IsSome() {
 		if err != nil {
 			slog.WarnContext(ctx, "Couldn't get user", slog.Any("err", err))
 		}
@@ -47,7 +47,7 @@ func (s *BaseAPI) UserFull(ctx context.Context, id int) (*kilonova.UserFull, err
 		}
 		return nil, fmt.Errorf("user not found: %w", ErrNotFound)
 	}
-	return userFull, nil
+	return userFull.AsPtr(), nil
 }
 
 func (s *BaseAPI) UserBriefByName(ctx context.Context, name string) (*kilonova.UserBrief, error) {
@@ -63,11 +63,11 @@ func (s *BaseAPI) UserFullByName(ctx context.Context, name string) (*kilonova.Us
 	if name == "" {
 		return nil, Statusf(400, "Username not specified")
 	}
-	userFull, err := s.userRepo.User(ctx, kilonova.UserFilter{Name: &name})
-	if err != nil || userFull == nil {
+	userFull, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Name: &name})
+	if err != nil || !userFull.IsSome() {
 		return nil, fmt.Errorf("user not found: %w", ErrNotFound)
 	}
-	return userFull, nil
+	return userFull.AsPtr(), nil
 }
 
 func (s *BaseAPI) UserFullByEmail(ctx context.Context, email string) (*kilonova.UserFull, error) {
@@ -75,15 +75,15 @@ func (s *BaseAPI) UserFullByEmail(ctx context.Context, email string) (*kilonova.
 	if email == "" {
 		return nil, Statusf(400, "Email not specified")
 	}
-	userFull, err := s.userRepo.User(ctx, kilonova.UserFilter{Email: &email})
-	if err != nil || userFull == nil {
+	userFull, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Email: &email})
+	if err != nil || !userFull.IsSome() {
 		return nil, fmt.Errorf("user not found: %w", ErrNotFound)
 	}
-	return userFull, nil
+	return userFull.AsPtr(), nil
 }
 
 func (s *BaseAPI) UsersBrief(ctx context.Context, filter kilonova.UserFilter) ([]*kilonova.UserBrief, error) {
-	users, err := s.userRepo.Users(ctx, filter)
+	users, err := s.userRepo.Users(ctx, s.pgx.Pool(), filter)
 	if err != nil {
 		slog.WarnContext(ctx, "Couldn't get users", slog.Any("err", err))
 		return nil, fmt.Errorf("couldn't get users: %w", err)
@@ -92,7 +92,7 @@ func (s *BaseAPI) UsersBrief(ctx context.Context, filter kilonova.UserFilter) ([
 }
 
 func (s *BaseAPI) CountUsers(ctx context.Context, filter kilonova.UserFilter) (int, error) {
-	cnt, err := s.userRepo.CountUsers(ctx, filter)
+	cnt, err := s.userRepo.CountUsers(ctx, s.pgx.Pool(), filter)
 	if err != nil {
 		return -1, fmt.Errorf("couldn't get user count: %w", err)
 	}
@@ -104,7 +104,7 @@ func (s *BaseAPI) UpdateUser(ctx context.Context, userID int, upd kilonova.UserU
 }
 
 func (s *BaseAPI) updateUser(ctx context.Context, userID int, upd kilonova.UserFullUpdate) error {
-	if err := s.userRepo.UpdateUser(ctx, userID, upd); err != nil {
+	if err := s.userRepo.UpdateUser(ctx, s.pgx.Pool(), userID, upd); err != nil {
 		slog.WarnContext(ctx, "Couldn't update user", slog.Any("err", err))
 		return fmt.Errorf("couldn't update user: %w", err)
 	}
@@ -142,7 +142,7 @@ func (s *BaseAPI) UpdateUsername(ctx context.Context, targetUser *kilonova.UserF
 
 	if !fromAdmin {
 		//nolint:staticcheck
-		chAt, err := s.userRepo.LastUsernameChange(ctx, targetUser.ID)
+		chAt, err := s.userRepo.LastUsernameChange(ctx, s.pgx.Pool(), targetUser.ID)
 		if err != nil {
 			slog.WarnContext(ctx, "Couldn't get last username change date", slog.Any("err", err))
 			return fmt.Errorf("couldn't get last change date: %w", err)
@@ -161,13 +161,13 @@ func (s *BaseAPI) UpdateUsername(ctx context.Context, targetUser *kilonova.UserF
 	}
 
 	if checkUsed {
-		used, err := s.userRepo.NameUsedBefore(ctx, newName)
+		used, err := s.userRepo.NameUsedBefore(ctx, s.pgx.Pool(), newName)
 		if err != nil {
 			slog.WarnContext(ctx, "Couldn't check if name was used before", slog.Any("err", err))
 		}
 		if used {
 			//nolint:staticcheck
-			userIDs, err := s.userRepo.HistoricalUsernameHolders(ctx, newName)
+			userIDs, err := s.userRepo.HistoricalUsernameHolders(ctx, s.pgx.Pool(), newName)
 			if err != nil && !errors.Is(err, context.Canceled) {
 				userIDs = []int{-1, -2}
 			}
@@ -194,7 +194,7 @@ func (s *BaseAPI) SetUserLockout(ctx context.Context, userID int, lockout bool) 
 
 func (s *BaseAPI) UsernameChangeHistory(ctx context.Context, userID int) ([]*kilonova.UsernameChange, error) {
 	//nolint:staticcheck
-	changes, err := s.userRepo.UsernameChangeHistory(ctx, userID)
+	changes, err := s.userRepo.UsernameChangeHistory(ctx, s.pgx.Pool(), userID)
 	if err != nil {
 		slog.WarnContext(ctx, "Couldn't get username change history", slog.Any("err", err))
 		return []*kilonova.UsernameChange{}, fmt.Errorf("couldn't get change history: %w", err)
@@ -206,7 +206,7 @@ func (s *BaseAPI) UsernameChangeHistory(ctx context.Context, userID int) ([]*kil
 // Used for redirecting on the frontend the profile page
 func (s *BaseAPI) HistoricalUsernameHolder(ctx context.Context, name string) (*kilonova.UserBrief, error) {
 	//nolint:staticcheck
-	userIDs, err := s.userRepo.HistoricalUsernameHolders(ctx, name)
+	userIDs, err := s.userRepo.HistoricalUsernameHolders(ctx, s.pgx.Pool(), name)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't get username holders: %w", err)
 	}
@@ -217,7 +217,7 @@ func (s *BaseAPI) HistoricalUsernameHolder(ctx context.Context, name string) (*k
 }
 
 func (s *BaseAPI) VerifyUserPassword(ctx context.Context, uid int, password string) error {
-	hashedPassword, err := s.userRepo.HashedPassword(ctx, uid)
+	hashedPassword, err := s.userRepo.HashedPassword(ctx, s.pgx.Pool(), uid)
 	if err != nil || hashedPassword == "" {
 		return fmt.Errorf("user not found: %w", ErrNotFound)
 	}
@@ -233,7 +233,7 @@ func (s *BaseAPI) VerifyUserPassword(ctx context.Context, uid int, password stri
 }
 
 func (s *BaseAPI) DeleteUser(ctx context.Context, user *kilonova.UserBrief) error {
-	if err := s.userRepo.DeleteUser(ctx, user.ID); err != nil {
+	if err := s.userRepo.DeleteUser(ctx, s.pgx.Pool(), user.ID); err != nil {
 		return fmt.Errorf("couldn't delete user: %w", err)
 	}
 	s.LogUserAction(ctx, "Deleted user", slog.Any("user", user))
@@ -252,7 +252,7 @@ func (s *BaseAPI) UpdateUserPassword(ctx context.Context, uid int, password stri
 
 	// TODO: Replace UpdateUserPasswordHash with a key in UserFullUpdate
 	//nolint:staticcheck
-	if err := s.userRepo.UpdateUserPasswordHash(ctx, uid, hash); err != nil {
+	if err := s.userRepo.UpdateUserPasswordHash(ctx, s.pgx.Pool(), uid, hash); err != nil {
 		return fmt.Errorf("couldn't update password: %w", err)
 	}
 	// A new password must lock out whoever holds an old session (this one included)
@@ -299,7 +299,7 @@ func (s *BaseAPI) GenerateUser(ctx context.Context, uname, pwd, lang string, the
 		return nil, Statusf(400, "Invalid theme.")
 	}
 
-	if exists, err := s.userRepo.UserExists(ctx, uname, "INVALID_EMAIL"); err != nil || exists {
+	if exists, err := s.userRepo.UserExists(ctx, s.pgx.Pool(), uname, "INVALID_EMAIL"); err != nil || exists {
 		return nil, Statusf(400, "User matching username already exists!")
 	}
 
@@ -437,7 +437,7 @@ func (s *BaseAPI) createUser(ctx context.Context, username, email, password, lan
 		return -1, err
 	}
 
-	id, err := s.userRepo.CreateUser(ctx, username, hash, email, lang, theme, displayName, bio, generated)
+	id, err := s.userRepo.CreateUser(ctx, s.pgx.Pool(), username, hash, email, lang, theme, displayName, bio, generated)
 	if err != nil {
 		slog.WarnContext(ctx, "Couldn't create user", slog.Any("err", err))
 		return -1, err

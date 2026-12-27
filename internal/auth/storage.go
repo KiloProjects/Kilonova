@@ -43,7 +43,7 @@ var _ op.Storage = (*AuthStorage)(nil)
 type AuthStorage struct {
 	conn     *pgxpool.Pool
 	key      *signingKey
-	userRepo *userpg.Repository
+	userRepo userpg.Repository
 
 	defaultLanguage func(ctx context.Context) string
 	hostURL         *url.URL
@@ -349,11 +349,12 @@ func (s *AuthStorage) AuthorizeClientIDSecret(ctx context.Context, clientID stri
 }
 
 func (s *AuthStorage) setUserInfo(ctx context.Context, userinfo *oidc.UserInfo, userID int, clientID string, scopes []string) error {
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &userID})
+	lookup, err := s.userRepo.User(ctx, s.conn, kilonova.UserFilter{ID: &userID})
 	if err != nil {
 		return err
 	}
-	if user == nil {
+	user, ok := lookup.Get()
+	if !ok {
 		return fmt.Errorf("user not found. Client ID: %q", clientID)
 	}
 	for _, scope := range scopes {
@@ -512,9 +513,8 @@ func NewAuthStorage(pgx *postgres.DB, conf StorageConfig) (*AuthStorage, error) 
 		return nil, fmt.Errorf("invalid RSA private key: %w", err)
 	}
 	return &AuthStorage{
-		conn:     pgx.Pool(),
-		key:      &signingKey{pkey: key, kid: conf.KeyID},
-		userRepo: userpg.NewRepository(pgx),
+		conn: pgx.Pool(),
+		key:  &signingKey{pkey: key, kid: conf.KeyID},
 
 		defaultLanguage: conf.DefaultLanguage,
 		hostURL:         conf.HostURL,

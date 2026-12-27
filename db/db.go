@@ -13,7 +13,7 @@ import (
 
 type DB struct {
 	conn     *pgxpool.Pool
-	userRepo *userpg.Repository
+	userRepo userpg.Repository
 }
 
 // Deprecated: It's just a placeholder for old behavior
@@ -28,7 +28,7 @@ func Get[T any](conn postgres.Reader, ctx context.Context, dest *T, query string
 }
 
 func NewPSQL(conn *postgres.DB) *DB {
-	return &DB{conn.Pool(), userpg.NewRepository(conn)}
+	return &DB{conn: conn.Pool()}
 }
 
 func FormatLimitOffset(limit int, offset int) string {

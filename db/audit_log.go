@@ -60,11 +60,11 @@ func (s *DB) internalToAuditLog(ctx context.Context, a *auditLog) (*kilonova.Aud
 	}
 	var author *kilonova.UserBrief
 	if a.AuthorID != nil {
-		fullAuthor, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: a.AuthorID})
+		fullAuthor, err := s.userRepo.User(ctx, s.conn, kilonova.UserFilter{ID: a.AuthorID})
 		if err != nil {
 			return nil, err
 		}
-		author = fullAuthor.Brief()
+		author = fullAuthor.AsPtr().Brief()
 	}
 
 	return &kilonova.AuditLog{

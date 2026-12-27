@@ -219,7 +219,7 @@ type databaseClassicEntry struct {
 }
 
 func (s *DB) classicToLeaderboardEntry(ctx context.Context, entry *databaseClassicEntry) (*kilonova.LeaderboardEntry, error) {
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &entry.UserID})
+	user, err := s.userRepo.User(ctx, s.conn, kilonova.UserFilter{ID: &entry.UserID})
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +243,7 @@ func (s *DB) classicToLeaderboardEntry(ctx context.Context, entry *databaseClass
 	}
 
 	return &kilonova.LeaderboardEntry{
-		User:          user.Brief(),
+		User:          user.AsPtr().Brief(),
 		TotalScore:    entry.Total,
 		ProblemScores: scores,
 
@@ -415,7 +415,7 @@ type databaseICPCEntry struct {
 }
 
 func (s *DB) icpcToLeaderboardEntry(ctx context.Context, entry *databaseICPCEntry) (*kilonova.LeaderboardEntry, error) {
-	user, err := s.userRepo.User(ctx, kilonova.UserFilter{ID: &entry.UserID})
+	user, err := s.userRepo.User(ctx, s.conn, kilonova.UserFilter{ID: &entry.UserID})
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +449,7 @@ func (s *DB) icpcToLeaderboardEntry(ctx context.Context, entry *databaseICPCEntr
 	}
 
 	return &kilonova.LeaderboardEntry{
-		User:          user.Brief(),
+		User:          user.AsPtr().Brief(),
 		TotalScore:    decimal.Zero,
 		ProblemScores: scores,
 
