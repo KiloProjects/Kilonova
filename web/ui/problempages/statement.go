@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/domain/user"
+	"github.com/KiloProjects/kilonova/sudoapi"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/contests"
 	"github.com/KiloProjects/kilonova/web/ui/modals"
@@ -47,6 +50,11 @@ type StatementParams struct {
 	// nil when the user isn't logged in; the page then asks them to log in.
 	SubmitForm *SubmitFormParams
 	ReqPath    string
+
+	// nil when the viewer's activity is not recorded.
+	Activity *ActivityParams
+	// nil when the viewer is not asked how difficult the problem was.
+	Difficulty *sudoapi.DifficultyQuestions
 }
 
 // StatementDescription is the meta description of a problem page.
@@ -75,7 +83,7 @@ func Statement(ctx context.Context, p StatementParams) Node {
 		problems.Topbar(ctx, p.Topbar),
 		ui.Page(
 			ui.PageContent(Class("flex flex-col"), ui.Panel(Class("grow reset-list enhance-tables statement-content"),
-				If(len(p.Variants) > 1, variantSelect(ctx, p)),
+				If(len(p.Variants) > 1 || (len(p.Variants) == 1 && !variantSelected(p)), variantSelect(ctx, p)),
 				Div(Class("w-full mb-6 mt-2 text-center"),
 					Span(Class("block"), ui.T(ctx, "timeLimit"), Textf(": %vs", pb.TimeLimit)),
 					Span(Class("block"), ui.T(ctx, "memoryLimit"), Textf(": %vMB", math.Round(float64(pb.MemoryLimit)/1024.0*100)/100.0)),
@@ -98,6 +106,7 @@ func Statement(ctx context.Context, p StatementParams) Node {
 				If(p.Topbar.Contest == nil && p.ShowExternalResources, externalResources(ctx, p)),
 			),
 		),
+		Iff(p.Activity != nil, func() Node { return activityScript(*p.Activity) }),
 		Script(Raw(statementAttachmentsJS)),
 		Script(Raw(fmt.Sprintf(statementScoreJS, pb.ScorePrecision, ui.JS(string(pb.ScoringStrategy)), pb.ID))),
 		Iff(p.SubmitForm != nil, func() Node { return SubmitForm(ctx, *p.SubmitForm) }),
@@ -112,9 +121,15 @@ func Statement(ctx context.Context, p StatementParams) Node {
 	}
 }
 
+// variantSelected is false when the problem only has editorials and none was asked for.
+func variantSelected(p StatementParams) bool {
+	return p.SelectedVariant != nil && slices.ContainsFunc(p.Variants, p.SelectedVariant.Equals)
+}
+
 func variantSelect(ctx context.Context, p StatementParams) Node {
 	return ui.Field(ui.T(ctx, "statementFormat"),
 		ui.Select(ID("variant-select"), AutoComplete("off"),
+			If(!variantSelected(p), Option(Value(""), Disabled(), Selected(), Text("-"))),
 			Map(p.Variants, func(v *kilonova.StatementVariant) Node {
 				return Option(Value(v.Language+"-"+v.Format+"-"+v.Type),
 					If(p.SelectedVariant != nil && p.SelectedVariant.Equals(v), Selected()),
@@ -139,6 +154,7 @@ func sidebar(ctx context.Context, p StatementParams) Node {
 	return Group{
 		If(p.FromContest, problems.ContestDisclaimer(ctx)),
 		problems.InfoSidebar(ctx, p.Info),
+		Iff(p.Difficulty != nil, func() Node { return difficultyPanel(ctx, p.Difficulty) }),
 		Map(p.ParentLists, func(l ParentList) Node { return parentList(l, p.Topbar.Problem.ID) }),
 	}
 }
@@ -178,16 +194,22 @@ func attachments(ctx context.Context, pb *kilonova.Problem, atts []*kilonova.Att
 }
 
 func externalResources(ctx context.Context, p StatementParams) Node {
+	prefix := fmt.Sprintf("%s/problems/%d/externalResources", p.Topbar.URLPrefix, p.Topbar.Problem.ID)
+	href := func(res *kilonova.ExternalResource) string {
+		if user.UserBriefContext(ctx).IsAuthed() {
+			return fmt.Sprintf("%s/%d/go", prefix, res.ID) // a redirect to the same address
+		}
+		return ResourceURL(res.URL)
+	}
 	list := Div(Class("list-group-head"), ui.T(ctx, "no_resources"))
 	if len(p.ExternalResources) > 0 {
 		list = Map(p.ExternalResources, func(res *kilonova.ExternalResource) Node {
-			return A(Style("text-overflow: ellipsis;"), Href(resourceURL(res.URL)), Class("list-group-item flex justify-between"),
+			return A(Style("text-overflow: ellipsis;"), Href(href(res)), Class("list-group-item flex justify-between"),
 				Title(ui.TS(ctx, "external_resource.type."+string(res.Type))),
 				Span(I(Class("fas fa-fw "+res.Type.FontAwesomeIcon())), Text(" "+res.Name)),
 			)
 		})
 	}
-	prefix := fmt.Sprintf("%s/problems/%d/externalResources", p.Topbar.URLPrefix, p.Topbar.Problem.ID)
 	return ui.CollapsiblePanel(ui.T(ctx, "external_resources"), If(len(p.ExternalResources) > 0, Attr("open")), Role("region"),
 		Div(Class("px-2"), Div(Class("list-group mb-2"), list)),
 		If(p.Topbar.IsProblemEditor, Div(Class("grid grid-cols-1 lg:grid-cols-2 justify-between"),
@@ -197,8 +219,8 @@ func externalResources(ctx context.Context, p StatementParams) Node {
 	)
 }
 
-// resourceURL tags an external resource link with UTM parameters.
-func resourceURL(orgURL string) string {
+// ResourceURL tags an external resource link with UTM parameters.
+func ResourceURL(orgURL string) string {
 	u, err := url.Parse(orgURL)
 	if err != nil {
 		return orgURL

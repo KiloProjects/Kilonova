@@ -280,6 +280,18 @@ func (rt *Web) mustBeAuthed(next http.Handler) http.Handler {
 	})
 }
 
+// mustBeAuthedAction is mustBeAuthed for requests that change something: following that one's
+// redirect would post the form to /login, and the user would not learn that nothing was saved.
+func (rt *Web) mustBeAuthedAction(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !user.UserBrief(r).IsAuthed() {
+			rt.statusPage(w, r, http.StatusUnauthorized, kilonova.GetText(util.Language(r), "action_needs_login"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // maybe the user is just not authed, let's give them another chance before actually returning an error
 func (rt *Web) authedStatusPage(w http.ResponseWriter, r *http.Request, code int, message string) {
 	if !user.UserBrief(r).IsAuthed() {

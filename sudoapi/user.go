@@ -108,16 +108,20 @@ func (s *BaseAPI) updateUser(ctx context.Context, userID int, upd kilonova.UserF
 		slog.WarnContext(ctx, "Couldn't update user", slog.Any("err", err))
 		return fmt.Errorf("couldn't update user: %w", err)
 	}
+	s.dropCachedUser(ctx, userID)
+	return nil
+}
+
+// dropCachedUser makes the user's sessions load them again on the next request.
+func (s *BaseAPI) dropCachedUser(ctx context.Context, userID int) {
 	sessions, err := s.UserSessions(ctx, userID)
 	if err != nil {
 		slog.WarnContext(ctx, "Couldn't get user sessions", slog.Any("err", err))
-		return nil
+		return
 	}
 	for _, sess := range sessions {
 		s.sessionUserCache.Delete(sess.ID)
 	}
-
-	return nil
 }
 
 // Since it's a check-update situation, use a mutex to synchronize eventual double updates

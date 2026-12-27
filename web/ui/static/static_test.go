@@ -52,5 +52,10 @@ func TestDonationSum(t *testing.T) {
 
 func TestLegal(t *testing.T) {
 	uitest.Contains(t, uitest.Render(t, PrivacyPolicy(base, "https://kn.test/")), `<a href="https://kn.test/">https://kn.test/</a>`, "Kilonova Privacy Policy", "Problem Activity Data")
-	uitest.Contains(t, uitest.Render(t, TermsOfService(base)), "Kilonova Terms of Service", `href="/privacyPolicy"`)
+	uitest.Contains(t, uitest.Render(t, TermsOfService(base)), "Kilonova Terms of Service", `href="/privacyPolicy"`, "Last updated: 14 November 2026")
+
+	// Difficulty answers are submitted content, not activity data.
+	privacy := uitest.Render(t, PrivacyPolicy(base, "https://kn.test/"))
+	uitest.Contains(t, privacy, "Last updated: 27 December 2026", "Answers to optional questions about problems", "They are kept until you change or remove them or your account is deleted.")
+	uitest.NotContains(t, privacy, "Your answers to optional questions about a problem", "was pasted")
 }

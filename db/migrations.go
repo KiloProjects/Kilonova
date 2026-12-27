@@ -101,6 +101,11 @@ var Migrations = postgres.MigrationConfig{
 			Name:    "Non-persistent sessions",
 			Handler: runFile("017.session_persistent.sql"),
 		},
+		{
+			ID:      19,
+			Name:    "Solve signals and difficulty votes",
+			Handler: runFile("018.solve_signals.sql"),
+		},
 	},
 	// Run every time a migrate up happens
 	SpecialMigrations: []postgres.Migration{

@@ -311,6 +311,8 @@ type User struct {
 	Generated   bool `json:"generated" db:"generated"`
 
 	DisplayName string `json:"display_name" db:"display_name"`
+
+	ActivityOptOut bool `json:"-" db:"activity_opt_out"`
 }
 
 func (user *User) Brief() *kilonova.UserBrief {
@@ -352,5 +354,7 @@ func (user *User) Full() *kilonova.UserFull {
 
 		DiscordID:  user.DiscordID,
 		AvatarType: user.AvatarType,
+
+		ActivityOptOut: user.ActivityOptOut,
 	}
 }

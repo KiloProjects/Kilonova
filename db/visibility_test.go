@@ -25,6 +25,9 @@ func TestVisibilityFunctions(t *testing.T) {
 	pool, err := pgxpool.NewWithConfig(ctx, conf)
 	require.NoError(t, err)
 	defer pool.Close()
+	// Same lock and schema as internal/testdb, whose tests may run at the same time.
+	_, err = pool.Exec(ctx, "SELECT pg_advisory_xact_lock(7205); CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public")
+	require.NoError(t, err)
 	_, err = pool.Exec(ctx, "DROP SCHEMA IF EXISTS kn_vis_test CASCADE; CREATE SCHEMA kn_vis_test")
 	require.NoError(t, err)
 	defer pool.Exec(ctx, "DROP SCHEMA kn_vis_test CASCADE")

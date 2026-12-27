@@ -30,6 +30,9 @@ func (s *API) fullSubmission(ctx context.Context, id int, lookingUser *kilonova.
 	}
 	//nolint:staticcheck
 	sub.Code = code
+	if len(code) > 0 && util.CookieAuth(ctx) {
+		s.base.RecordSolutionReveal(ctx, user.UserFullContext(ctx), &sub.Submission, sub.Problem)
+	}
 
 	return sub, nil
 }

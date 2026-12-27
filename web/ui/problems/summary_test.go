@@ -30,10 +30,15 @@ func TestInfoSidebar(t *testing.T) {
 		p.IsEditor = true
 		uitest.Contains(t, uitest.Render(t, InfoSidebar(base, p)), "Unpublished", `href="/profile/bob"`)
 	})
-	t.Run("tags split by author and start open only when solved", func(t *testing.T) {
+	t.Run("non-author tags are in the page only when solved", func(t *testing.T) {
 		got := uitest.Render(t, InfoSidebar(base, &InfoParams{Problem: pb(""), Tags: tags}))
-		uitest.Contains(t, got, "tag-author", "tag-method", `x-data="{&#34;open&#34;:false}"`)
-		uitest.Contains(t, uitest.Render(t, InfoSidebar(base, &InfoParams{Problem: pb(""), Tags: tags, MaxScore: &hundred})), `x-data="{&#34;open&#34;:true}"`)
+		uitest.Contains(t, got, "tag-author", `hx-post="/problems/7/tags"`)
+		uitest.NotContains(t, got, "tag-method", ">dp<")
+		got = uitest.Render(t, InfoSidebar(base, &InfoParams{Problem: pb(""), Tags: tags, MaxScore: &hundred}))
+		uitest.Contains(t, got, "tag-author", ">dp<", `x-data="{&#34;open&#34;:true}"`)
+		uitest.NotContains(t, got, "hx-post")
+		uitest.NotContains(t, uitest.Render(t, InfoSidebar(base, &InfoParams{Problem: pb(""), Tags: tags[:1]})), "hx-post")
+		uitest.NotContains(t, uitest.Render(t, OtherTags(base, tags)), "tag-author")
 	})
 	t.Run("score only for logged-in users, breakdown link for sum-of-subtasks", func(t *testing.T) {
 		uitest.NotContains(t, uitest.Render(t, InfoSidebar(base, &InfoParams{Problem: pb(kilonova.ScoringTypeSumSubtasks)})), "data-pbid-reload")

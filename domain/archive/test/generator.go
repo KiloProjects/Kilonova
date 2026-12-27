@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/shopspring/decimal"
 )
 
 type ArchiveGenOptions struct {
@@ -40,6 +43,9 @@ type ArchiveGenOptions struct {
 	AllSubmissions  bool                `json:"all_submissions"`
 	SubsLook        bool                `json:"-"`
 	SubsLookingUser *kilonova.UserBrief `json:"-"`
+
+	// OnReveal is called for each kind of help that was put in the archive; it may be nil.
+	OnReveal func(kind signals.Kind) `json:"-"`
 }
 
 type archiveGenerator struct {
@@ -50,6 +56,12 @@ type archiveGenerator struct {
 	opts *ArchiveGenOptions
 
 	testName string
+}
+
+func (ag *archiveGenerator) reveal(kind signals.Kind) {
+	if ag.opts.OnReveal != nil {
+		ag.opts.OnReveal(kind)
+	}
 }
 
 func (ag *archiveGenerator) addTests(ctx context.Context) error {
@@ -150,6 +162,9 @@ func (ag *archiveGenerator) addAttachments(ctx context.Context) error {
 		if _, err := attFile.Write(data); err != nil {
 			return fmt.Errorf("couldn't save attachment file: %w", err)
 		}
+		if strings.HasPrefix(att.Name, "statement-") && strings.Contains(att.Name, "-editorial.") {
+			ag.reveal(signals.KindEditorial)
+		}
 	}
 	return nil
 }
@@ -228,6 +243,9 @@ func (ag *archiveGenerator) addGraderProperties(ctx context.Context) error {
 				tagNames = append(tagNames, fmt.Sprintf("%q:%s", tag.Name, tag.Type))
 			}
 			fmt.Fprintf(&buf, "tags=%s\n", strings.Join(tagNames, ","))
+			if slices.ContainsFunc(tags, func(tag *kilonova.Tag) bool { return tag.Type != kilonova.TagTypeAuthor }) {
+				ag.reveal(signals.KindTags)
+			}
 		}
 	}
 
@@ -273,6 +291,7 @@ func (ag *archiveGenerator) addSubmissions(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	solution := false
 	for _, sub := range subs {
 		lang := ag.base.AnyLanguage(sub.Language)
 		if lang == nil {
@@ -291,6 +310,11 @@ func (ag *archiveGenerator) addSubmissions(ctx context.Context) error {
 		if err != nil || n < len(code) {
 			return fmt.Errorf("couldn't write submission file: %w", err)
 		}
+		own := ag.opts.SubsLookingUser != nil && sub.UserID == ag.opts.SubsLookingUser.ID
+		solution = solution || !own && sub.Score.Equal(decimal.NewFromInt(100))
+	}
+	if solution {
+		ag.reveal(signals.KindSolution)
 	}
 	return nil
 }

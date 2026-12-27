@@ -46,7 +46,17 @@ const (
 
 	// AuthMethodKey is the key to be used for adding the auth method to context
 	AuthMethodKey = knContextType("authMethod")
+
+	// CookieAuthKey is set by the API to whether the user comes from the browser's session cookie
+	CookieAuthKey = knContextType("cookieAuth")
 )
+
+// CookieAuth reports whether an API request was made by a signed-in user's browser on our own
+// pages, not by a client holding a token.
+func CookieAuth(ctx context.Context) bool {
+	ok, _ := ctx.Value(CookieAuthKey).(bool)
+	return ok
+}
 
 func ProblemContext(ctx context.Context) *kilonova.Problem {
 	return ctxt.Value[kilonova.Problem, knContextType](ctx, ProblemKey)

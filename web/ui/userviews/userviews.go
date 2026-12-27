@@ -232,9 +232,31 @@ func Settings(ctx context.Context, params SettingsParams) Node {
 				ui.Field(ui.T(ctx, "pwdConfirmation"), ui.Input(Type("password"), ID("em_change_pwd"))),
 				ui.SubmitButton(ui.T(ctx, "button.update")),
 			),
+			activityData(ctx, u),
 			Script(Raw(settingsJS)),
 		),
 	}
+}
+
+// activityData is about domain/signals: objecting to activity data, downloading it, and
+// deleting difficulty answers.
+func activityData(ctx context.Context, u *kilonova.UserFull) Node {
+	return ui.Panel(ID("activity"),
+		H2(ui.T(ctx, "activity.title")),
+		P(ui.T(ctx, "activity.explanation"), Text(" "), A(Href("/privacyPolicy"), ui.T(ctx, "activity.privacy_policy"))),
+		Form(Method("POST"), Action("/settings/activity"), AutoComplete("off"),
+			ui.Checkbox(ui.T(ctx, "activity.opt_out"), Name("opt_out"), Value("true"), If(u.ActivityOptOut, Checked())),
+			ui.Help(ui.T(ctx, "activity.opt_out_help")),
+			ui.ButtonRow(Class("my-2"), ui.SubmitButton(ui.T(ctx, "button.update"))),
+		),
+		H3(ui.T(ctx, "activity.answers")),
+		P(ui.T(ctx, "activity.answers_explanation")),
+		Form(Method("POST"), Action("/settings/difficultyAnswers/delete"),
+			Data("confirm", ui.TS(ctx, "activity.delete_answers_confirm")), Attr("onsubmit", "return confirm(this.dataset.confirm)"),
+			ui.ButtonRow(Class("my-2"), ui.SubmitButton(ui.Danger, ui.T(ctx, "activity.delete_answers"))),
+		),
+		P(A(Href("/settings/activity.json"), Attr("download"), ui.T(ctx, "activity.download"))),
+	)
 }
 
 const bioLenJS = `

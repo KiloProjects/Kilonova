@@ -58,7 +58,13 @@ func (rt *Web) problemRouter(inContest bool) func(r chi.Router) {
 		r.Use(rt.ValidateProblemVisible)
 		r.Get("/", rt.problem())
 		r.Get("/submissions", rt.problemSubmissions())
+		r.With(rt.checkFlag(flags.SignalsEnabled)).Post("/activity", rt.reportActivity)
 		if !inContest {
+			r.With(rt.ValidateProblemFullyVisible).Post("/tags", rt.problemTags)
+			r.With(rt.checkFlag(flags.SignalsVotes), rt.mustBeAuthedAction).Route("/difficultyVote", func(r chi.Router) {
+				r.Post("/", rt.answerDifficulty)
+				r.Delete("/", rt.removeDifficultyAnswer)
+			})
 			r.With(
 				rt.checkFlag(flags.ProblemStatistics),
 				rt.ValidateProblemFullyVisible,
@@ -69,6 +75,7 @@ func (rt *Web) problemRouter(inContest bool) func(r chi.Router) {
 				r.Get("/", rt.externalResources())
 				r.With(rt.mustBeProblemEditor).Get("/create", rt.createExternalResourceView())
 				r.With(rt.mustBeProblemEditor).Post("/create", rt.createExternalResource())
+				r.With(rt.ValidateExternalResourceID).Get("/{resID}/go", rt.followExternalResource)
 				// r.With(rt.ValidateExternalResourceID).Route("/externalResources/{resID}", func(r chi.Router) {
 				//	r.Get("/", rt.externalResource())
 				// })
@@ -167,8 +174,11 @@ func (rt *Web) Handler() http.Handler {
 		r.With(rt.mustBeAuthed).Get("/profile/{user}/linked", rt.linkStatus())
 		r.With(rt.mustBeAuthed).Get("/profile/{user}/sessions", rt.userSessions())
 		r.With(rt.mustBeAuthed).Get("/settings", rt.userSettings())
+		r.With(rt.mustBeAuthedAction).Post("/settings/activity", rt.updateActivitySetting)
+		r.With(rt.mustBeAuthed).Get("/settings/activity.json", rt.exportSignals)
+		r.With(rt.mustBeAuthedAction).Post("/settings/difficultyAnswers/delete", rt.deleteDifficultyAnswers)
 		r.With(rt.mustBeAuthed).Get("/settings/integrations", rt.authorizedApps)
-		r.With(rt.mustBeAuthed).Post("/settings/integrations/{clientID}/revoke", rt.revokeAuthorizedApp)
+		r.With(rt.mustBeAuthedAction).Post("/settings/integrations/{clientID}/revoke", rt.revokeAuthorizedApp)
 		r.With(rt.mustManageOAuthClients).Route("/settings/oauth", func(r chi.Router) {
 			r.Get("/", rt.oauthClientsSettings)
 			r.Post("/", rt.createOAuthClient)

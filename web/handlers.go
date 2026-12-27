@@ -156,22 +156,26 @@ func (rt *Web) submission(w http.ResponseWriter, r *http.Request) {
 		}
 		subFiles = []*kilonova.SubmissionFile{}
 	}
+	params := submissions.SubmissionPageParams{
+		Submission:    sub,
+		ForceShowCode: r.URL.Query().Get("forceCode") == "1",
+		LanguageFormatter: func(lang string) string {
+			if lng := rt.base.AnyLanguage(lang); lng != nil {
+				return lng.PrintableName()
+			}
+			return "Unknown"
+		},
+		OlderSubmissions: olderSubs,
+		SubmissionFiles:  subFiles,
+	}
+	if params.ShowsCode() {
+		rt.base.RecordSolutionReveal(r.Context(), user.UserFull(r), &sub.Submission, sub.Problem)
+	}
 
 	rt.runLayout(w, r, &LayoutParams{
-		Title: fmt.Sprintf("%s %d", kilonova.GetText(util.Language(r), "sub"), sub.ID),
-		Head:  ui.NoRobots(),
-		Content: submissions.Submission(r.Context(), submissions.SubmissionPageParams{
-			Submission:    sub,
-			ForceShowCode: r.URL.Query().Get("forceCode") == "1",
-			LanguageFormatter: func(lang string) string {
-				if lng := rt.base.AnyLanguage(lang); lng != nil {
-					return lng.PrintableName()
-				}
-				return "Unknown"
-			},
-			OlderSubmissions: olderSubs,
-			SubmissionFiles:  subFiles,
-		}),
+		Title:   fmt.Sprintf("%s %d", kilonova.GetText(util.Language(r), "sub"), sub.ID),
+		Head:    ui.NoRobots(),
+		Content: submissions.Submission(r.Context(), params),
 	})
 }
 
@@ -185,6 +189,7 @@ func (rt *Web) downloadSubmission(w http.ResponseWriter, r *http.Request) {
 		rt.statusPage(w, r, 400, "Code is either unavailable or doesn't exist.")
 		return
 	}
+	rt.base.RecordSolutionReveal(r.Context(), user.UserFull(r), &util.Submission(r).Submission, util.Submission(r).Problem)
 	extension := knlanguage.FirstExtension(rt.base.AnyLanguage(util.Submission(r).Language))
 	if extension == ".outputOnly" {
 		extension = ".txt"

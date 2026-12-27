@@ -32,11 +32,15 @@ var (
 		name:        "contest_disclaimer",
 		description: "Warning on problem pages of problems that came from a contest, saying the statement or tests may differ from the original.",
 	}
+	DifficultyVote = Flash{
+		name:        "difficulty_vote",
+		description: "Panel on problem pages asking users who solved or attempted the problem how difficult it was. Only shown while feature.signals.votes is on.",
+	}
 )
 
 // All lists every registered flash, in display order.
 func All() []Flash {
-	return []Flash{GPC, ContestDisclaimer}
+	return []Flash{GPC, ContestDisclaimer, DifficultyVote}
 }
 
 // IsHidden reports whether f is hidden on the instance serving ctx.

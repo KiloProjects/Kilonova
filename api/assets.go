@@ -27,6 +27,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/archive/test"
+	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
 	"github.com/KiloProjects/kilonova/sudoapi"
@@ -432,6 +433,9 @@ func (s *Assets) ServeProblemArchive() http.HandlerFunc {
 		args.AllSubmissions = args.AllSubmissions && s.base.IsProblemEditor(user.UserBrief(r), util.Problem(r))
 		args.SubsLook = true
 		args.SubsLookingUser = user.UserBrief(r)
+		args.OnReveal = func(kind signals.Kind) {
+			s.base.RecordReveal(r.Context(), user.UserFull(r), util.Problem(r), kind)
+		}
 
 		// Logged after the permission downgrades above, so it records what was actually served
 		s.base.LogQuietAction(r.Context(), "Problem archive downloaded",

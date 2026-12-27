@@ -26,7 +26,7 @@ func TermsOfService(_ context.Context) Node {
 
 const privacySummary = `
     <h1>Privacy Policy</h1>
-    <p><i>Last updated: 14 November 2026</i></p>
+    <p><i>Last updated: 27 December 2026</i></p>
 
     <p>We're not the biggest fans of long legal documents, but we need this page.</p>
 
@@ -74,6 +74,7 @@ const privacyTail = ` (the "Site") or otherwise communicate with us (collectivel
     <li>Basic details including your name, email and preferred language of display.</li>
     <li>Account information including your username, password (hashed and secured), biography, etc.</li>
     <li>Solutions and other content (blog posts, comments) submitted to the website.</li>
+    <li>Answers to optional questions about problems, such as how difficult you found a problem, how it compares with another one, or whether you used outside help. We store them like other content you submit, use them only to estimate problem difficulty and ratings, and do not show them to other users. They are kept until you change or remove them or your account is deleted.</li>
     <li>Support information including the information you choose to include in communications with us, for example, when sending a message through the Services.</li>
 </ul>
 
@@ -91,8 +92,6 @@ const privacyTail = ` (the "Site") or otherwise communicate with us (collectivel
     <li>The time you first opened a problem.</li>
     <li>The total time a problem page was open and focused in your browser, kept as a single running total per problem, not as a log of individual events.</li>
     <li>When you revealed a hint, the problem tags, an editorial or a solution on the Site, and when you followed a link to an external resource listed for a problem.</li>
-    <li>Whether a large amount of text was pasted into the code editor before a submission. We record only that this happened, never what was pasted.</li>
-    <li>Your answers to optional questions about a problem, such as how difficult you found it or whether you used outside help.</li>
 </ul>
 
 <p>We do not record keystrokes, mouse movements or the content of anything you paste, and we do not use third-party analytics for Activity Data. Activity Data is not collected while you are logged out.</p>

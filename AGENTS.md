@@ -2,7 +2,7 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
-Kilonova is a competitive programming platform: a Go monolith (HTTP frontend + JSON API + submission grader) on PostgreSQL, with a Vite/TypeScript asset pipeline embedded into the binary.
+Kilonova is a competitive programming platform: a Go monolith (HTTP frontend + JSON API + submission grader) on PostgreSQL 19, with a Vite/TypeScript asset pipeline embedded into the binary.
 
 ## Commands
 

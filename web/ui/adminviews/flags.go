@@ -204,6 +204,10 @@ var settingsGroups = []settingsGroup{
 		"behavior.submissions.restricted_languages",
 		"behavior.submissions.restricted_language_users",
 	}},
+	{"settings.group.signals", []string{
+		"feature.signals.enabled",
+		"feature.signals.votes",
+	}},
 }
 
 // Settings is the grouped flags editor.

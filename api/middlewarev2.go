@@ -62,7 +62,7 @@ func (s *API) SetupSessionV2(api huma.API) func(ctx huma.Context, next func(huma
 		trace.SpanFromContext(ctx.Context()).SetAttributes(attribute.Int("user.id", sessionUser.ID), attribute.String("user.name", sessionUser.Name))
 		// TODO: Scopes
 		next(huma.WithValue(
-			huma.WithValue(ctx, user.AuthedUserKey, sessionUser),
+			huma.WithValue(huma.WithValue(ctx, user.AuthedUserKey, sessionUser), util.CookieAuthKey, h == ""),
 			util.AuthMethodKey, "session",
 		))
 	}

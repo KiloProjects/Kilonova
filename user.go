@@ -75,6 +75,9 @@ type UserFull struct {
 
 	DiscordID  *string `json:"discord_id"`
 	AvatarType string  `json:"avatar_type"`
+
+	// ActivityOptOut means the user objected to activity data (domain/signals) being recorded.
+	ActivityOptOut bool `json:"-"`
 }
 
 func (uf *UserFull) Brief() *UserBrief {

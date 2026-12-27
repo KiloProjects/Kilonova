@@ -39,21 +39,17 @@ type InfoParams struct {
 	Contest      *kilonova.Contest // for URL prefix
 }
 
+// Solved reports whether the viewer has full score.
+func (p *InfoParams) Solved() bool {
+	return p.MaxScore != nil && p.MaxScore.Equal(decimal.NewFromInt(100))
+}
+
 // InfoSidebar shows a problem's editors, visibility, authors, source, tags and the
-// viewer's score. Non-author tags start collapsed unless the viewer solved the problem.
+// viewer's score. Non-author tags are only in the page if the viewer solved the problem;
+// the others load them on request, which the server can then see.
 func InfoSidebar(ctx context.Context, params *InfoParams) Node {
 	pb := params.Problem
-	var authorTags, otherTags []*kilonova.Tag
-	for _, tag := range params.Tags {
-		if tag.Type == kilonova.TagTypeAuthor {
-			authorTags = append(authorTags, tag)
-		} else {
-			otherTags = append(otherTags, tag)
-		}
-	}
-	tagList := func(tags []*kilonova.Tag) Node {
-		return Map(tags, func(t *kilonova.Tag) Node { return Tag(t, false, "text-sm") })
-	}
+	authorTags, otherTags := splitTags(params.Tags)
 	label := func(key string) Node { return Group{ui.T(ctx, key), Text(": ")} }
 
 	return ui.PanelAs(Section, Class("font-semibold"),
@@ -65,18 +61,42 @@ func InfoSidebar(ctx context.Context, params *InfoParams) Node {
 			If(params.IsEditor, P(label("visibility"), visibility(ctx, pb.Visible))),
 			If(len(authorTags) > 0, P(label("author"), tagList(authorTags))),
 			If(pb.SourceCredits != "", P(label("source"), Text(pb.SourceCredits))),
-			If(len(otherTags) > 0, P(Attr("x-data", fmt.Sprintf(`{"open":%t}`, params.MaxScore != nil && params.MaxScore.Equal(decimal.NewFromInt(100)))),
-				label("tags"),
-				Span(Attr("x-show", "open"), Attr("x-cloak"),
-					tagList(otherTags), Text(" "),
-					A(Href("#"), Attr("@click.prevent", "open = !open"), ui.T(ctx, "hide")),
-				),
-				Text(" "),
-				A(Href("#"), Attr("@click.prevent", "open = !open"), Attr("x-show", "!open"), Attr("x-cloak"), ui.T(ctx, "view")),
+			If(len(otherTags) > 0 && params.Solved(), OtherTags(ctx, params.Tags)),
+			If(len(otherTags) > 0 && !params.Solved(), P(label("tags"),
+				A(Href("#"), Attr("hx-post", fmt.Sprintf("/problems/%d/tags", pb.ID)), Attr("hx-target", "closest p"), Attr("hx-swap", "outerHTML"), ui.T(ctx, "view")),
 			)),
 			If(user.UserBriefContext(ctx).IsAuthed(), P(scoreLabel(ctx, pb), Text(": "), score(params))),
 			If(params.CanViewTests, A(Href(archiveURL(params)), ui.T(ctx, "downloadArchive"))),
 		),
+	)
+}
+
+func splitTags(tags []*kilonova.Tag) (author, other []*kilonova.Tag) {
+	for _, tag := range tags {
+		if tag.Type == kilonova.TagTypeAuthor {
+			author = append(author, tag)
+		} else {
+			other = append(other, tag)
+		}
+	}
+	return author, other
+}
+
+func tagList(tags []*kilonova.Tag) Node {
+	return Map(tags, func(t *kilonova.Tag) Node { return Tag(t, false, "text-sm") })
+}
+
+// OtherTags is the line of InfoSidebar with the non-author ones among tags, which the viewer
+// can hide and show again.
+func OtherTags(ctx context.Context, tags []*kilonova.Tag) Node {
+	_, other := splitTags(tags)
+	toggle := func(key string, attrs ...Node) Node {
+		return A(Href("#"), Attr("@click.prevent", "open = !open"), Group(attrs), ui.T(ctx, key))
+	}
+	return P(Attr("x-data", `{"open":true}`),
+		ui.T(ctx, "tags"), Text(": "),
+		Span(Attr("x-show", "open"), tagList(other), Text(" "), toggle("hide")),
+		toggle("view", Attr("x-show", "!open"), Attr("x-cloak")),
 	)
 }
 

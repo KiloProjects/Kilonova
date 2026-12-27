@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/domain/user"
 	knlanguage "github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/internal/util"
@@ -32,11 +34,16 @@ func (rt *Web) problem() http.HandlerFunc {
 			slog.WarnContext(ctx, "Couldn't get problem desc variants", slog.Any("err", err))
 		}
 
-		descVariant := rt.appropriateDescriptionVariant(r, variants)
+		descVariant := rt.appropriateDescriptionVariant(r, withoutUnaskedEditorials(r, variants))
 
 		assetLink := fmt.Sprintf("/assets/problem/%d/attachment/%s?t=%d", problem.ID, rt.base.FormatDescName(descVariant), descVariant.LastUpdatedAt.UnixMilli())
 		statement := rt.statementHTML(r, descVariant, []byte("This problem doesn't have a statement."), assetLink, kilonova.GetText(util.Language(r), "desc_link"),
 			func() ([]byte, error) { return rt.base.RenderedProblemDesc(ctx, problem, descVariant) })
+
+		inRunningContest := util.Contest(r).Running()
+		if descVariant.Type == "editorial" && !inRunningContest {
+			rt.base.RecordReveal(ctx, user.UserFull(r), problem, signals.KindEditorial)
+		}
 
 		atts, err := rt.base.ProblemAttachments(ctx, problem.ID)
 		if err != nil {
@@ -128,6 +135,18 @@ func (rt *Web) problem() http.HandlerFunc {
 		if u != nil {
 			params.SubmitForm = new(rt.submitForm(r, topbar, langs))
 		}
+		if !params.Info.Solved() && rt.base.TracksActivity(user.UserFull(r), problem) {
+			params.Activity = &problempages.ActivityParams{
+				URL:           fmt.Sprintf("%s/problems/%d/activity", topbar.URLPrefix, problem.ID),
+				FirstViewOnly: inRunningContest,
+			}
+		}
+		if topbar.Contest == nil {
+			params.Difficulty, err = rt.base.DifficultyQuestions(ctx, u, problem)
+			if err != nil {
+				slog.WarnContext(ctx, "Couldn't get difficulty questions", slog.Any("err", err))
+			}
+		}
 
 		rt.runLayout(w, r, &LayoutParams{
 			Title:       kilonova.GetText(util.Language(r), "problem", problem.ID, problem.Name),
@@ -136,6 +155,15 @@ func (rt *Web) problem() http.HandlerFunc {
 			Content:     problempages.Statement(ctx, params),
 		})
 	}
+}
+
+// withoutUnaskedEditorials drops the editorials unless the request asks for one, so that a
+// problem page never falls back to its solution.
+func withoutUnaskedEditorials(r *http.Request, variants []*kilonova.StatementVariant) []*kilonova.StatementVariant {
+	if strings.HasSuffix(r.FormValue("var"), "-editorial") {
+		return variants
+	}
+	return slices.DeleteFunc(slices.Clone(variants), func(v *kilonova.StatementVariant) bool { return v.Type == "editorial" })
 }
 
 // problemParentLists returns up to 5 lists containing problem, with the list_id one first.

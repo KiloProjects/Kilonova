@@ -37,6 +37,15 @@ type SubmissionPageParams struct {
 	OlderSubmissions  *modals.OlderSubmissionsParams
 }
 
+func (p SubmissionPageParams) outputOnly() bool {
+	return p.Submission.Language == "outputOnly" || p.Submission.Language == "ai"
+}
+
+// ShowsCode reports whether the page has the source code, not the prompt to show it.
+func (p SubmissionPageParams) ShowsCode() bool {
+	return len(p.SubmissionFiles) > 0 && (p.Submission.CodeTrulyVisible || p.ForceShowCode && !p.outputOnly())
+}
+
 type PastePageParams struct {
 	SubmissionPageParams
 	Paste *kilonova.SubmissionPaste
@@ -53,7 +62,6 @@ func pollTrigger(sub *kilonova.FullSubmission) string {
 func Submission(ctx context.Context, params SubmissionPageParams) Node {
 	sub := params.Submission
 	u := user.UserBriefContext(ctx)
-	outputOnly := sub.Language == "outputOnly" || sub.Language == "ai"
 
 	return Div(ID("sub-holder"), Attr("hx-select", "#sub-holder"), Attr("hx-get", fmt.Sprintf("/submissions/%d", sub.ID)),
 		Attr("hx-swap", "outerMorph"), Attr("hx-trigger", pollTrigger(sub)),
@@ -63,7 +71,7 @@ func Submission(ctx context.Context, params SubmissionPageParams) Node {
 			ui.PageContent(scoreBreakdown(ctx, params)),
 		),
 		Map(params.SubmissionFiles, func(file *kilonova.SubmissionFile) Node {
-			if outputOnly {
+			if params.outputOnly() {
 				return outputOnlyCode(ctx, sub, file)
 			}
 			return code(ctx, sub, file, params.ForceShowCode)

@@ -3513,3 +3513,95 @@ ro = "Anunțuri"
 [flashes.hide]
 en = "Hide"
 ro = "Ascunde"
+
+[settings.group.signals]
+en = "Activity data & difficulty questions"
+ro = "Date de activitate și întrebări despre dificultate"
+
+[difficulty.title]
+en = "How difficult was it?"
+ro = "Cât de dificilă a fost?"
+
+[difficulty.private]
+en = "Optional. Your answers are only used to estimate how difficult problems are."
+ro = "Opțional. Răspunsurile tale sunt folosite doar pentru a estima dificultatea problemelor."
+
+[difficulty.question]
+en = "Compared with the problems you usually solve, this one was"
+ro = "Față de problemele pe care le rezolvi de obicei, aceasta a fost"
+
+[difficulty.easier]
+en = "easier"
+ro = "mai ușoară"
+
+[difficulty.as_expected]
+en = "as expected"
+ro = "cum mă așteptam"
+
+[difficulty.harder]
+en = "harder"
+ro = "mai grea"
+
+[difficulty.same]
+en = "about the same"
+ro = "cam la fel"
+
+[difficulty.used_help]
+en = "Did you use outside help (ie. an editorial or someone else's solution)?"
+ro = "Ai folosit ajutor din exterior (de ex. un editorial sau soluția altcuiva)?"
+
+[difficulty.compare]
+en = "Compared with %q, this problem was"
+ro = "Față de %q, această problemă a fost"
+
+[difficulty.save]
+en = "Save answer"
+ro = "Salvează răspunsul"
+
+[activity.title]
+en = "Activity data"
+ro = "Date de activitate"
+
+[activity.explanation]
+en = "While you are logged in, we may record when you first open a problem, how long you keep it in focus, and whether you look at tags, editorials, solutions or external resources before solving it. We use this only to estimate problem difficulty and ratings, and delete it within 12 months."
+ro = "Cât timp ești autentificat, putem înregistra când deschizi prima dată o problemă, cât timp o ții în prim-plan și dacă te uiți la etichete, editoriale, soluții sau resurse externe înainte de a o rezolva. Folosim aceste date doar pentru a estima dificultatea problemelor și ratingurile și le ștergem în cel mult 12 luni."
+
+[activity.privacy_policy]
+en = "Read more in the privacy policy."
+ro = "Citește mai multe în politica de confidențialitate."
+
+[activity.opt_out]
+en = "Do not record my activity data"
+ro = "Nu înregistra datele mele de activitate"
+
+[activity.opt_out_help]
+en = "Turning this on also deletes the activity data recorded so far. It can't be restored."
+ro = "Activarea acestei opțiuni șterge și datele de activitate înregistrate până acum. Ele nu pot fi recuperate."
+
+[activity.answers]
+en = "Difficulty answers"
+ro = "Răspunsuri despre dificultate"
+
+[activity.answers_explanation]
+en = "Your answers to questions about how difficult problems were are kept until you remove them, whatever you choose above."
+ro = "Răspunsurile tale la întrebările despre dificultatea problemelor sunt păstrate până când le ștergi, indiferent de opțiunea de mai sus."
+
+[activity.delete_answers]
+en = "Delete all my difficulty answers"
+ro = "Șterge toate răspunsurile mele despre dificultate"
+
+[activity.delete_answers_confirm]
+en = "Delete all your difficulty answers? This can't be undone."
+ro = "Ștergi toate răspunsurile tale despre dificultate? Acțiunea nu poate fi anulată."
+
+[activity.download]
+en = "Download my activity data and difficulty answers (JSON)"
+ro = "Descarcă datele mele de activitate și răspunsurile despre dificultate (JSON)"
+
+[difficulty.no_longer_offered]
+en = "Saved. These questions are no longer available for this problem."
+ro = "Salvat. Aceste întrebări nu mai sunt disponibile pentru această problemă."
+
+[action_needs_login]
+en = "You are no longer logged in, so nothing was saved. Log in and try again."
+ro = "Nu mai ești autentificat, așa că nu s-a salvat nimic. Autentifică-te și încearcă din nou."

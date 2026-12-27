@@ -87,7 +87,8 @@ func (s *API) SetupSession(next http.Handler) http.Handler {
 			return
 		}
 		trace.SpanFromContext(r.Context()).SetAttributes(attribute.Int("user.id", sessionUser.ID), attribute.String("user.name", sessionUser.Name))
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), user.AuthedUserKey, sessionUser)))
+		ctx := context.WithValue(r.Context(), user.AuthedUserKey, sessionUser)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, util.CookieAuthKey, authorization(r) == "")))
 	})
 }
 
@@ -420,11 +421,15 @@ func (s *API) validateContestID(next http.Handler) http.Handler {
 // sessionID is the session a request authenticates with: the Authorization header for
 // API clients, else the browser's session cookie.
 func (s *API) sessionID(r *http.Request) string {
-	header := r.Header.Get("Authorization")
-	if header == "guest" {
-		header = ""
+	return cmp.Or(authorization(r), s.cookieSession(r))
+}
+
+// authorization is the Authorization header, where "guest" means none.
+func authorization(r *http.Request) string {
+	if header := r.Header.Get("Authorization"); header != "guest" {
+		return header
 	}
-	return cmp.Or(header, s.cookieSession(r))
+	return ""
 }
 
 // cookieSession returns the session cookie, but only for requests made by our own pages.

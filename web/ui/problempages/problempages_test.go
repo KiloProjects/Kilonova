@@ -1,10 +1,15 @@
 package problempages
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/domain/signals"
+	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/web/ui"
 	"github.com/KiloProjects/kilonova/web/ui/contests"
 	"github.com/KiloProjects/kilonova/web/ui/problems"
@@ -55,6 +60,14 @@ func TestStatement(t *testing.T) {
 		got := uitest.Render(t, Statement(ctx, p))
 		uitest.Contains(t, got, `<option value="en-md-llm" selected>`, `<option value="ro-pdf-">`, "<blockquote>")
 	})
+	t.Run("an only variant that isn't shown can be picked", func(t *testing.T) {
+		p := statementParams()
+		editorial := &kilonova.StatementVariant{Language: "en", Format: "md", Type: "editorial"}
+		p.Variants, p.SelectedVariant = []*kilonova.StatementVariant{editorial}, &kilonova.StatementVariant{}
+		uitest.Contains(t, uitest.Render(t, Statement(ctx, p)), `<option value="" disabled selected>-</option><option value="en-md-editorial">`)
+		p.SelectedVariant = editorial
+		uitest.NotContains(t, uitest.Render(t, Statement(ctx, p)), `id="variant-select"`)
+	})
 	t.Run("contest sidebar replaces problem sidebar", func(t *testing.T) {
 		p := statementParams()
 		p.ParentLists = []ParentList{{List: &kilonova.ProblemList{ID: 3, Title: "List"}}}
@@ -87,6 +100,56 @@ func TestStatement(t *testing.T) {
 		got := uitest.Render(t, Statement(ctx, p))
 		uitest.Contains(t, got, "let strat = \"\\u003c/script\\u003e\";")
 	})
+}
+
+func TestActivityScript(t *testing.T) {
+	p := statementParams()
+	uitest.NotContains(t, uitest.Render(t, Statement(ctx, p)), "visibilitychange")
+	p.Activity = &ActivityParams{URL: "/problems/7/activity"}
+	got := uitest.Render(t, Statement(ctx, p))
+	uitest.Contains(t, got, `data-url="/problems/7/activity"`, `data-report-seconds="60"`, `data-idle-seconds="300"`)
+	uitest.NotContains(t, got, `data-first-view-only="`)
+	p.Activity.FirstViewOnly = true
+	uitest.Contains(t, uitest.Render(t, Statement(ctx, p)), `data-first-view-only=""`)
+}
+
+func TestResourceLinks(t *testing.T) {
+	p := statementParams()
+	p.ShowExternalResources = true
+	p.ExternalResources = []*kilonova.ExternalResource{{ID: 4, URL: "https://x.test/a", Name: "Editorial"}}
+	uitest.Contains(t, uitest.Render(t, Statement(ctx, p)), `href="https://x.test/a?utm_campaign=kilonova`)
+	authed := context.WithValue(ctx, user.AuthedUserKey, &kilonova.UserBrief{ID: 2})
+	got := uitest.Render(t, Statement(authed, p))
+	uitest.Contains(t, got, `href="/problems/7/externalResources/4/go"`)
+	uitest.NotContains(t, got, "x.test")
+}
+
+func TestDifficultyPanel(t *testing.T) {
+	p := statementParams()
+	uitest.NotContains(t, uitest.Render(t, Statement(ctx, p)), "difficulty")
+
+	p.Difficulty = &sudoapi.DifficultyQuestions{ProblemID: 7}
+	got := uitest.Render(t, Statement(ctx, p))
+	uitest.Contains(t, got, `data-flashname="difficulty_vote"`, `data-flashdiscard="difficulty_vote"`, `hx-post="/problems/7/difficultyVote"`)
+	uitest.NotContains(t, got, "used_help", "versus", "hx-delete", "checked")
+
+	hidden := uitest.Ctx("en")
+	require.NoError(t, flags.HiddenFlashes.Update(hidden, []string{"difficulty_vote"}))
+	uitest.NotContains(t, uitest.Render(t, Statement(hidden, p)), "difficulty")
+
+	yes, harder := true, signals.Harder
+	got = uitest.Render(t, DifficultyVote(ctx, &sudoapi.DifficultyQuestions{ProblemID: 7, Solved: true,
+		Answer: &signals.Vote{Answer: signals.Easier, UsedHelp: &yes},
+		Comparisons: []sudoapi.DifficultyComparison{
+			{Versus: &kilonova.Problem{ID: 8, Name: "<new>"}, CanAnswer: true},
+			{Versus: &kilonova.Problem{ID: 9, Name: "old"}, Answer: &harder, CanAnswer: true},
+			{Versus: &kilonova.Problem{ID: 10, Name: "lost"}, Answer: &harder},
+		}}))
+	uitest.Contains(t, got, `name="answer" value="-1" required checked`, `name="used_help" value="true" checked`,
+		`name="versus" value="8"`, "&lt;new&gt;", `name="versus_answer" value="1" required checked`,
+		`hx-delete="/problems/7/difficultyVote"`, `hx-delete="/problems/7/difficultyVote?versus=9"`, `hx-delete="/problems/7/difficultyVote?versus=10"`)
+	require.Equal(t, 3, strings.Count(got, "Save answer"), "none for the comparison that can only be removed")
+	uitest.NotContains(t, got, `difficultyVote?versus=8"`, "<new>", "data-flashname")
 }
 
 func TestStatementDescription(t *testing.T) {

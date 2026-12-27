@@ -41,6 +41,12 @@ var (
 	ExternalResourcesEnabled = config.GenFlag("feature.external_resources.enabled", true, "External resources availability on this instance")
 )
 
+// domain/signals. Neither depends on the other.
+var (
+	SignalsEnabled = config.GenFlag("feature.signals.enabled", false, "Record activity data (first views, focused time, reveals) for estimating problem difficulty and ratings")
+	SignalsVotes   = config.GenFlag("feature.signals.votes", false, "Ask users how difficult a problem was after they solve or attempt it")
+)
+
 var (
 	LockdownProblemEditor = config.GenFlag("behavior.problems.lockdown_published", false, "Lockdown published problems such that only admins can edit them")
 )

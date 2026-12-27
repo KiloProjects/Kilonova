@@ -14,6 +14,7 @@ import (
 	"github.com/KiloProjects/kilonova/db"
 	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/domain/datastore"
+	"github.com/KiloProjects/kilonova/domain/signals/signalspg"
 	"github.com/KiloProjects/kilonova/domain/user/userpg"
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/infra/postgres"
@@ -46,7 +47,9 @@ type BaseAPI struct {
 	// stmtRenderers binds an HTML renderer to each statement format whose view is HTML.
 	stmtRenderers map[string]statementRenderer
 
-	userRepo *userpg.Repository
+	userRepo   *userpg.Repository
+	signalRepo *signalspg.Repository
+	focusClock *focusClock
 
 	mgr *datastore.Manager
 
@@ -92,6 +95,7 @@ func (s *BaseAPI) Start(ctx context.Context) {
 	go s.refreshProblemStatsJob(ctx, 5*time.Minute)
 	go s.refreshHotProblemsJob(ctx, 4*time.Hour)
 	go s.cleanupOAuthJob(ctx, time.Hour)
+	go s.signalsRetentionJob(ctx, 24*time.Hour)
 }
 
 // PingDB reports whether the database is reachable. Used by the health endpoint,
@@ -126,7 +130,9 @@ func GetBaseAPI(ctx context.Context, pgx *postgres.DB, mgr *datastore.Manager, m
 
 		mgr: mgr,
 
-		userRepo: userpg.NewRepository(pgx),
+		userRepo:   userpg.NewRepository(pgx),
+		signalRepo: signalspg.NewRepository(pgx),
+		focusClock: newFocusClock(),
 
 		sessionUserCache: nil,
 
