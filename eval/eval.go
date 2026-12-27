@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"errors"
 	"io"
 	"io/fs"
 
@@ -39,6 +40,9 @@ type Sandbox interface {
 	MemoryQuota() int64
 
 	// if stdout == stderr, then it will act like exec.CombinedOutput()
+	//
+	// Once ctx is done it returns ctx's error and no statistics, unless the context
+	// was cancelled with ErrRunOver.
 	RunCommand(ctx context.Context, cmd []string, conf *RunConfig) (*RunStats, error)
 
 	io.Closer
@@ -54,6 +58,14 @@ type BoxScheduler interface {
 
 	Close(context.Context) error
 }
+
+// ErrRunOver is the cancellation cause for a process of a communication run that is
+// stopped because its counterpart has finished. That is a normal end, not a cancelled
+// run: its statistics (time, memory) still count.
+var ErrRunOver = errors.New("the other side of the communication run has finished")
+
+// IsRunOver reports whether ctx was cancelled with ErrRunOver.
+func IsRunOver(ctx context.Context) bool { return errors.Is(context.Cause(ctx), ErrRunOver) }
 
 type Box3Scheduler interface {
 	RunBox3(ctx context.Context, req *Box3Request, memQuota int64) (*Box3Response, error)

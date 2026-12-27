@@ -21,13 +21,18 @@ import (
 
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/eval/language"
-	"github.com/davecgh/go-spew/spew"
 )
 
 const (
 	runErrRetries = 3
 	runErrTimeout = 200 * time.Millisecond
+
+	// interruptGrace bounds the wait for isolate after an interrupt. It normally exits within
+	// 20 ms, but a program it left behind can hold its output pipe open for ever.
+	interruptGrace = 2 * time.Second
 )
+
+var errDirty = errors.New("sandbox runner did not exit cleanly")
 
 var _ eval.Sandbox = &IsolateBox{}
 
@@ -39,6 +44,9 @@ type IsolateBox struct {
 	boxID int
 
 	memoryQuota int64
+
+	// dirty is set when processes of a run may still be alive in the box. It must be closed, not reused.
+	dirty bool
 
 	logger *slog.Logger
 }
@@ -210,27 +218,45 @@ func (b *IsolateBox) getFilePath(boxpath string) string {
 func (b *IsolateBox) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return exec.Command(isolatePath, "--cg", "--box-id="+strconv.Itoa(b.boxID), "--cleanup").Run()
+	cleanup := func() error {
+		return exec.Command(isolatePath, "--cg", "--box-id="+strconv.Itoa(b.boxID), "--cleanup").Run()
+	}
+	if cleanup() == nil {
+		return nil
+	}
+	// A cleanup that finds live processes kills them and fails; the next one succeeds.
+	return cleanup()
 }
 
-func (b *IsolateBox) runCommand(ctx context.Context, params []string, metaFile *os.File) (*eval.RunStats, error) {
+// runCommand runs isolate once. An interrupted run still returns its statistics: RunCommand decides about them.
+func (b *IsolateBox) runCommand(ctx context.Context, command []string, conf *eval.RunConfig) (*eval.RunStats, error) {
+	metaFile, err := os.CreateTemp("", "kn-meta-*")
+	if err != nil {
+		return nil, fmt.Errorf("couldn't create meta file: %w", err)
+	}
+	defer os.Remove(metaFile.Name())
+	defer metaFile.Close()
+
 	var isolateOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, isolatePath, params...)
+	cmd := exec.CommandContext(ctx, isolatePath, append(b.buildRunFlags(ctx, conf, metaFile.Name()), command...)...)
 	cmd.Stdout = &isolateOut
 	cmd.Stderr = &isolateOut
+	// Isolate handles SIGINT by killing everything in the box. Killing isolate itself would orphan the program.
 	cmd.Cancel = func() error {
 		return cmd.Process.Signal(os.Interrupt)
 	}
-	err := cmd.Run()
-	var exitError *exec.ExitError
-	if err != nil && !errors.As(err, &exitError) && !errors.Is(err, context.Canceled) {
-		spew.Dump(err)
+	cmd.WaitDelay = interruptGrace
+	err = cmd.Run()
+	if state := cmd.ProcessState; state != nil {
+		ws, ok := state.Sys().(syscall.WaitStatus)
+		if (ok && ws.Signaled()) || errors.Is(err, exec.ErrWaitDelay) {
+			b.dirty = true
+			return nil, fmt.Errorf("%w: %w", errDirty, err)
+		}
+	}
+	if _, isExit := errors.AsType[*exec.ExitError](err); err != nil && !isExit && ctx.Err() == nil {
 		return nil, err
 	}
-
-	// read Meta File
-	defer metaFile.Close()
-	defer os.Remove(metaFile.Name())
 	return parseMetaFile(ctx, metaFile, isolateOut), nil
 }
 
@@ -262,7 +288,12 @@ func (b *IsolateBox) RunCommand(ctx context.Context, command []string, conf *eva
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	if b.dirty {
+		return nil, errDirty
+	}
+
 	var meta *eval.RunStats
+	var err error
 
 	if strings.HasPrefix(command[0], "/box") {
 		p := b.getFilePath(command[0])
@@ -276,12 +307,21 @@ func (b *IsolateBox) RunCommand(ctx context.Context, command []string, conf *eva
 	}
 
 	for i := 1; i <= runErrRetries; i++ {
-		metaFile, err := os.CreateTemp("", "kn-meta-*")
-		if err != nil {
-			slog.WarnContext(ctx, "Couldn't create meta file", slog.Any("err", err))
-			continue
+		if ctx.Err() != nil {
+			return interruptedStats(ctx, meta)
 		}
-		meta, err = b.runCommand(ctx, append(b.buildRunFlags(ctx, conf, metaFile.Name()), command...), metaFile)
+		meta, err = b.runCommand(ctx, command, conf)
+		if errors.Is(err, errDirty) {
+			slog.WarnContext(ctx, "Sandbox runner died or hung", slog.Int("box_id", b.boxID), slog.Any("err", err))
+			if ctx.Err() != nil {
+				// A leftover process that dies badly must not cost the manager's verdict.
+				return interruptedStats(ctx, nil)
+			}
+			return nil, err
+		}
+		if ctx.Err() != nil {
+			return interruptedStats(ctx, meta)
+		}
 		if err == nil && meta != nil && meta.Status != "XX" {
 			if meta.ExitCode == 127 {
 				if strings.Contains(meta.InternalMessage, "execve") { // It's text file busy, most likely...
@@ -291,7 +331,7 @@ func (b *IsolateBox) RunCommand(ctx context.Context, command []string, conf *eva
 					slog.WarnContext(ctx, "Text file busy error in sandbox, will retry. Check grader.log for more details", slog.Int("box_id", b.boxID), slog.Int("attempt", i), slog.Int("max_retries", runErrRetries))
 					// }
 					b.logger.WarnContext(ctx, "Text file busy error, retrying", slog.Int("box_id", b.boxID), slog.Int("attempt", i), slog.Int("max_retries", runErrRetries), slog.Any("metadata", meta))
-					time.Sleep(runErrTimeout)
+					sleep(ctx, runErrTimeout)
 					continue
 				}
 				slog.WarnContext(ctx, "Exit code 127 in sandbox (not execve). Check grader.log for more details", slog.Int("box_id", b.boxID))
@@ -315,10 +355,31 @@ func (b *IsolateBox) RunCommand(ctx context.Context, command []string, conf *eva
 			slog.WarnContext(ctx, "Run error in sandbox, retrying. Check grader.log for more details", slog.Int("box_id", b.boxID), slog.Int("attempt", i), slog.Int("max_retries", runErrRetries))
 		}
 		b.logger.WarnContext(ctx, "Run error in box, retrying", slog.Int("box_id", b.boxID), slog.Int("attempt", i), slog.Int("max_retries", runErrRetries), slog.Any("err", err), slog.Any("metadata", meta))
-		time.Sleep(runErrTimeout)
+		sleep(ctx, runErrTimeout)
 	}
+	if ctx.Err() != nil {
+		return interruptedStats(ctx, meta)
+	}
+	return meta, err
+}
 
-	return meta, nil
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+// interruptedStats is the outcome of a run whose context is done. Statistics are never trusted
+// to tell a cancellation: a run interrupted while starting can look like a clean exit.
+func interruptedStats(ctx context.Context, stats *eval.RunStats) (*eval.RunStats, error) {
+	if !eval.IsRunOver(ctx) {
+		return nil, ctx.Err()
+	}
+	if stats == nil || stats.Status == "XX" {
+		stats = &eval.RunStats{Status: "SG", ExitSignal: int(syscall.SIGINT), Message: "Interrupted"}
+	}
+	return stats, nil
 }
 
 // New returns a new box instance from the specified ID.

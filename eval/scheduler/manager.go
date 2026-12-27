@@ -302,8 +302,8 @@ func (mgr *BoxManager) RunMultibox3(ctx context.Context, req *eval.Multibox3Requ
 	errChan := make(chan error, len(req.UserSandboxConfigs)+1)
 	respChan := make(chan *eval.Box3Response, 1)
 
-	managerCtx, cancelManager := context.WithCancel(ctx)
-	userCtx, cancelUser := context.WithCancel(ctx)
+	managerCtx, cancelManager := context.WithCancelCause(ctx)
+	userCtx, cancelUser := context.WithCancelCause(ctx)
 	managerDone := make(chan struct{})
 
 	go func() {
@@ -327,7 +327,7 @@ func (mgr *BoxManager) RunMultibox3(ctx context.Context, req *eval.Multibox3Requ
 			return
 		}
 		respChan <- resp
-		cancelUser()
+		cancelUser(eval.ErrRunOver)
 	}()
 
 	for i := range req.UserSandboxConfigs {
@@ -356,12 +356,16 @@ func (mgr *BoxManager) RunMultibox3(ctx context.Context, req *eval.Multibox3Requ
 		case <-managerDone:
 		case <-time.After(managerGracePeriod):
 		}
-		cancelManager()
+		cancelManager(eval.ErrRunOver)
 	}()
 
 	wg.Wait()
 	close(errChan)
 	close(respChan)
+
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 
 	var errs []error
 	for err := range errChan {

@@ -42,6 +42,10 @@ func (b *StupidSandbox) RunCommand(ctx context.Context, command []string, conf *
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	if ctx.Err() != nil {
+		return interruptedStats(ctx, nil)
+	}
+
 	// TODO: Mounts (for chroot)
 
 	// TODO: Running command
