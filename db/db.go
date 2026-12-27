@@ -16,14 +16,10 @@ type DB struct {
 	userRepo *userpg.Repository
 }
 
-type Queryer interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}
-
 // Deprecated: It's just a placeholder for old behavior
-func Get[T any](pgconn Queryer, ctx context.Context, dest *T, query string, args ...any) error {
-	rows, _ := pgconn.Query(ctx, query, args...)
-	val, err := pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[T])
+func Get[T any](conn postgres.Reader, ctx context.Context, dest *T, query string, args ...any) error {
+	rows, _ := conn.Query(ctx, query, args...)
+	val, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[T])
 	if err != nil {
 		return err
 	}
@@ -31,10 +27,9 @@ func Get[T any](pgconn Queryer, ctx context.Context, dest *T, query string, args
 	return nil
 }
 
-// Deprecated: It's just a placeholder for old behavior
-func Select[T any](pgconn Queryer, ctx context.Context, dest *[]*T, query string, args ...any) error {
-	rows, _ := pgconn.Query(ctx, query, args...)
-	vals, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByNameLax[T])
+// Deprecated: use postgres.CollectPtr
+func Select[T any](conn postgres.Reader, ctx context.Context, dest *[]*T, query string, args ...any) error {
+	vals, err := postgres.CollectPtr[T](ctx, conn, query, args...)
 	if err != nil {
 		return err
 	}

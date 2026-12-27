@@ -48,6 +48,26 @@ func TestSignalViewers(t *testing.T) {
 	}
 }
 
+// Without a transaction, the objection would be stored while some of the data stays.
+func TestSetActivityOptOutIsAtomic(t *testing.T) {
+	e := sudoapitest.New(t, "kn_sudoapi_optout")
+	e.Exec("INSERT INTO problem_views (user_id, problem_id) VALUES ($1, 1)", sudoapitest.Alice)
+	e.Exec("INSERT INTO problem_reveals (user_id, problem_id, kind) VALUES ($1, 1, 'tags')", sudoapitest.Alice)
+	e.Exec(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+		CREATE TRIGGER refuse BEFORE DELETE ON problem_reveals FOR EACH ROW EXECUTE FUNCTION refuse()`)
+
+	require.ErrorContains(t, e.Base.SetActivityOptOut(t.Context(), sudoapitest.Alice, true), "refused")
+	require.Zero(t, e.Count("users WHERE activity_opt_out"))
+	require.Equal(t, 1, e.Count("problem_views"))
+	require.Equal(t, 1, e.Count("problem_reveals"))
+
+	e.Exec("DROP TRIGGER refuse ON problem_reveals")
+	require.NoError(t, e.Base.SetActivityOptOut(t.Context(), sudoapitest.Alice, true))
+	require.Equal(t, 1, e.Count("users WHERE activity_opt_out"))
+	require.Zero(t, e.Count("problem_views"))
+	require.Zero(t, e.Count("problem_reveals"))
+}
+
 func TestDifficultyComparisons(t *testing.T) {
 	e := sudoapitest.New(t, "kn_sudoapi_comparisons")
 	ctx := t.Context()

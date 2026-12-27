@@ -58,8 +58,7 @@ type dbScoredProblem struct {
 	ScoreUserID *int `db:"user_id"`
 	IsEditor    bool `db:"pb_editor"`
 
-	MaxScore  *decimal.Decimal `db:"score"`
-	UNUSEDPOZ int              `db:"unused_position"`
+	MaxScore *decimal.Decimal `db:"score"`
 }
 
 func (s *DB) Problem(ctx context.Context, id int) (opt.Option[kilonova.Problem], error) {
@@ -124,7 +123,7 @@ func (s *DB) ContestProblems(ctx context.Context, contestID int) ([]*kilonova.Pr
 
 func (s *DB) ScoredContestProblems(ctx context.Context, contestID int, userID int, freezeTime *time.Time) ([]*kilonova.ScoredProblem, error) {
 	var pbs []*dbScoredProblem
-	err := Select(s.conn, ctx, &pbs, `SELECT pbs.*, cpbs.position AS unused_position, ms.user_id, ms.score, (editors.user_id IS NOT NULL) AS pb_editor
+	err := Select(s.conn, ctx, &pbs, `SELECT pbs.*, ms.user_id, ms.score, (editors.user_id IS NOT NULL) AS pb_editor
 FROM (problems pbs INNER JOIN contest_problems cpbs ON cpbs.problem_id = pbs.id) 
 	LEFT JOIN contest_max_scores($1, $3) ms ON (pbs.id = ms.problem_id AND ms.user_id = $2)
 	LEFT JOIN LATERAL (SELECT user_id FROM problem_editors editors WHERE pbs.id = editors.problem_id AND editors.user_id = $2 LIMIT 1) editors ON TRUE

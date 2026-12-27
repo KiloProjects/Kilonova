@@ -9,6 +9,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/signals"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/Yiling-J/theine-go"
 	"github.com/shopspring/decimal"
@@ -40,13 +41,13 @@ func (s *BaseAPI) recordSignal(ctx context.Context, u *kilonova.UserFull, pb *ki
 // since the last report.
 func (s *BaseAPI) ReportActivity(ctx context.Context, u *kilonova.UserFull, pb *kilonova.Problem, seconds int) {
 	s.recordSignal(ctx, u, pb, func(ctx context.Context) error {
-		return s.signalRepo.ReportActivity(ctx, u.ID, pb.ID, s.focusClock.clamp(u.ID, pb.ID, seconds, time.Now()))
+		return s.signalRepo.ReportActivity(ctx, s.pgx.Pool(), u.ID, pb.ID, s.focusClock.clamp(u.ID, pb.ID, seconds, time.Now()))
 	})
 }
 
 func (s *BaseAPI) RecordReveal(ctx context.Context, u *kilonova.UserFull, pb *kilonova.Problem, kind signals.Kind) {
 	s.recordSignal(ctx, u, pb, func(ctx context.Context) error {
-		return s.signalRepo.RecordReveal(ctx, u.ID, pb.ID, kind)
+		return s.signalRepo.RecordReveal(ctx, s.pgx.Pool(), u.ID, pb.ID, kind)
 	})
 }
 
@@ -133,20 +134,18 @@ func (s *BaseAPI) DifficultyQuestions(ctx context.Context, u *kilonova.UserBrief
 		}
 	}
 
-	votes, err := s.signalRepo.ProblemVotes(ctx, u.ID, pb.ID)
+	votes, err := s.signalRepo.ProblemVotes(ctx, s.pgx.Pool(), u.ID, pb.ID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't get difficulty answers: %w", err)
 	}
 	answers := make(map[int]*signals.Answer)
 	var order []int
 	if q.Solved {
-		target, err := s.signalRepo.ComparisonTarget(ctx, u.ID, pb.ID, time.Now().Add(-signals.CompareWindow))
+		target, err := s.signalRepo.ComparisonTarget(ctx, s.pgx.Pool(), u.ID, pb.ID, time.Now().Add(-signals.CompareWindow))
 		if err != nil {
 			return nil, fmt.Errorf("couldn't get problem to compare with: %w", err)
 		}
-		if target != 0 {
-			order = append(order, target)
-		}
+		target.IfSome(func(id int) { order = append(order, id) })
 	}
 	for _, vote := range votes {
 		if vote.VersusProblemID == nil {
@@ -205,7 +204,7 @@ func (s *BaseAPI) AnswerDifficulty(ctx context.Context, u *kilonova.UserBrief, p
 	if versusID != nil && (!q.Solved || *versusID == pb.ID || !isFullScore(s.MaxScore(ctx, u.ID, *versusID))) {
 		return Statusf(400, "You can only compare two problems that you solved")
 	}
-	if err := s.signalRepo.SetVote(ctx, signals.Vote{UserID: u.ID, ProblemID: pb.ID, VersusProblemID: versusID, Answer: answer, UsedHelp: usedHelp}); err != nil {
+	if err := s.signalRepo.SetVote(ctx, s.pgx.Pool(), signals.Vote{UserID: u.ID, ProblemID: pb.ID, VersusProblemID: versusID, Answer: answer, UsedHelp: usedHelp}); err != nil {
 		return fmt.Errorf("couldn't store answer: %w", err)
 	}
 	return nil
@@ -215,7 +214,7 @@ func (s *BaseAPI) RemoveDifficultyAnswer(ctx context.Context, u *kilonova.UserBr
 	if _, err := s.offeredDifficultyQuestions(ctx, u, pb); err != nil {
 		return err
 	}
-	if err := s.signalRepo.DeleteVote(ctx, u.ID, pb.ID, versusID); err != nil {
+	if err := s.signalRepo.DeleteVote(ctx, s.pgx.Pool(), u.ID, pb.ID, versusID); err != nil {
 		return fmt.Errorf("couldn't remove answer: %w", err)
 	}
 	return nil
@@ -223,7 +222,7 @@ func (s *BaseAPI) RemoveDifficultyAnswer(ctx context.Context, u *kilonova.UserBr
 
 // DeleteDifficultyAnswers removes every answer of a user, whether or not questions are enabled.
 func (s *BaseAPI) DeleteDifficultyAnswers(ctx context.Context, userID int) error {
-	if err := s.signalRepo.DeleteVotes(ctx, userID); err != nil {
+	if err := s.signalRepo.DeleteVotes(ctx, s.pgx.Pool(), userID); err != nil {
 		return fmt.Errorf("couldn't delete answers: %w", err)
 	}
 	return nil
@@ -231,7 +230,10 @@ func (s *BaseAPI) DeleteDifficultyAnswers(ctx context.Context, userID int) error
 
 // SetActivityOptOut stores a user's objection to activity data; turning it on deletes theirs.
 func (s *BaseAPI) SetActivityOptOut(ctx context.Context, userID int, on bool) error {
-	if err := s.signalRepo.SetOptOut(ctx, userID, on); err != nil {
+	err := s.pgx.ReadWriteExec(ctx, userID, func(ctx context.Context, tx postgres.Writer, userID int) error {
+		return s.signalRepo.SetOptOut(ctx, tx, userID, on)
+	})
+	if err != nil {
 		return fmt.Errorf("couldn't update activity data setting: %w", err)
 	}
 	s.dropCachedUser(ctx, userID)
@@ -240,7 +242,7 @@ func (s *BaseAPI) SetActivityOptOut(ctx context.Context, userID int, on bool) er
 
 // ExportSignals returns the activity data and difficulty answers of a user, for that user only.
 func (s *BaseAPI) ExportSignals(ctx context.Context, userID int) (*signals.Export, error) {
-	export, err := s.signalRepo.Export(ctx, userID)
+	export, err := s.signalRepo.Export(ctx, s.pgx.Pool(), userID)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't get activity data: %w", err)
 	}
@@ -266,5 +268,5 @@ func (s *BaseAPI) signalsRetentionJob(ctx context.Context, interval time.Duratio
 
 // FoldExpiredSignals turns the activity data due at now into per-problem counts.
 func (s *BaseAPI) FoldExpiredSignals(ctx context.Context, now time.Time) error {
-	return s.signalRepo.Fold(ctx, signals.RetentionCutoff(now))
+	return s.signalRepo.Fold(ctx, s.pgx.Pool(), signals.RetentionCutoff(now))
 }

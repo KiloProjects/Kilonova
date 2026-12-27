@@ -48,7 +48,7 @@ type BaseAPI struct {
 	stmtRenderers map[string]statementRenderer
 
 	userRepo   *userpg.Repository
-	signalRepo *signalspg.Repository
+	signalRepo signalspg.Repository
 	focusClock *focusClock
 
 	mgr *datastore.Manager
@@ -131,7 +131,6 @@ func GetBaseAPI(ctx context.Context, pgx *postgres.DB, mgr *datastore.Manager, m
 		mgr: mgr,
 
 		userRepo:   userpg.NewRepository(pgx),
-		signalRepo: signalspg.NewRepository(pgx),
 		focusClock: newFocusClock(),
 
 		sessionUserCache: nil,

@@ -2,6 +2,7 @@ package signalspg_test
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"strings"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/KiloProjects/kilonova/domain/signals/signalspg"
 	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/internal/testdb"
+	"github.com/KiloProjects/kilonova/util/opt"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,12 +26,13 @@ const (
 type fixture struct {
 	*testing.T
 	conn *postgres.DB
-	repo *signalspg.Repository
+	pool *pgxpool.Pool
+	repo signalspg.Repository
 }
 
 func setup(t *testing.T, schema string) fixture {
 	f := fixture{T: t, conn: testdb.Open(t, schema, 0)}
-	f.repo = signalspg.NewRepository(f.conn)
+	f.pool = f.conn.Pool()
 	f.exec(`INSERT INTO users (id, name, email, password) SELECT i, 'u' || i, i || '@x', '' FROM generate_series(1, 60) i;
 		INSERT INTO problems (id, name, test_name, visible) SELECT i, 'p' || i, 'p' || i, true FROM generate_series(1, 9) i;
 		UPDATE users SET activity_opt_out = true WHERE id = 2;`)
@@ -37,14 +41,22 @@ func setup(t *testing.T, schema string) fixture {
 
 func (f fixture) exec(query string, args ...any) {
 	f.Helper()
-	_, err := f.conn.Pool().Exec(f.Context(), query, args...)
+	_, err := f.pool.Exec(f.Context(), query, args...)
 	require.NoError(f, err)
 }
 
 func (f fixture) count(query string, args ...any) (n int) {
 	f.Helper()
-	require.NoError(f, f.conn.Pool().QueryRow(f.Context(), "SELECT COUNT(*) FROM "+query, args...).Scan(&n))
+	require.NoError(f, f.pool.QueryRow(f.Context(), "SELECT COUNT(*) FROM "+query, args...).Scan(&n))
 	return n
+}
+
+// setOptOut runs SetOptOut as the service does, and then fails with the given error, if any.
+func (f fixture) setOptOut(userID int, on bool, failure error) error {
+	return f.conn.ReadWriteExec(f.Context(), userID, func(ctx context.Context, tx postgres.Writer, userID int) error {
+		require.NoError(f, f.repo.SetOptOut(ctx, tx, userID, on))
+		return failure
+	})
 }
 
 // submit adds a finished submission, which updates max_scores through its trigger.
@@ -87,30 +99,30 @@ func TestReportActivity(t *testing.T) {
 	f := setup(t, "kn_signals_activity")
 	ctx := t.Context()
 	view := func() signals.View {
-		vs := all(t, f.repo.Views(ctx))
+		vs := all(t, f.repo.Views(ctx, f.pool))
 		require.Len(t, vs, 1)
 		return vs[0]
 	}
-	require.NoError(t, f.repo.ReportActivity(ctx, alice, 1, 600))
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, alice, 1, 600))
 	first := view()
 	require.Zero(t, first.FocusedSeconds)
 	require.WithinDuration(t, time.Now(), first.FirstViewedAt, time.Minute)
 
 	f.exec("UPDATE problem_views SET first_viewed_at = first_viewed_at - interval '100 seconds'")
 	first = view()
-	require.NoError(t, f.repo.ReportActivity(ctx, alice, 1, 60))
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, alice, 1, 60))
 	require.Equal(t, 60, view().FocusedSeconds)
-	require.NoError(t, f.repo.ReportActivity(ctx, alice, 1, 120))
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, alice, 1, 120))
 	require.InDelta(t, 100, view().FocusedSeconds, 5, "never more than the time since the first view")
 	require.Equal(t, first.FirstViewedAt, view().FirstViewedAt)
 
 	f.submit(1, solver, 1, 100, time.Now())
-	require.NoError(t, f.repo.ReportActivity(ctx, objector, 1, 60))
-	require.NoError(t, f.repo.ReportActivity(ctx, solver, 1, 60))
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, objector, 1, 60))
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, solver, 1, 60))
 	before := view().FocusedSeconds
 	f.submit(2, alice, 1, 100, time.Now())
 	f.exec("UPDATE problem_views SET first_viewed_at = first_viewed_at - interval '1 hour'")
-	require.NoError(t, f.repo.ReportActivity(ctx, alice, 1, 60))
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, alice, 1, 60))
 	require.Equal(t, before, view().FocusedSeconds, "a page left open after solving adds nothing")
 }
 
@@ -119,15 +131,15 @@ func TestRecordReveal(t *testing.T) {
 	ctx := t.Context()
 	f.submit(1, solver, 1, 100, time.Now())
 	for _, uid := range []int{alice, objector, solver} {
-		require.NoError(t, f.repo.RecordReveal(ctx, uid, 1, signals.KindEditorial))
+		require.NoError(t, f.repo.RecordReveal(ctx, f.pool, uid, 1, signals.KindEditorial))
 	}
-	first := all(t, f.repo.Reveals(ctx))
+	first := all(t, f.repo.Reveals(ctx, f.pool))
 	require.Len(t, first, 1)
 	require.Equal(t, alice, first[0].UserID)
-	require.NoError(t, f.repo.RecordReveal(ctx, alice, 1, signals.KindEditorial))
-	require.Equal(t, first, all(t, f.repo.Reveals(ctx)), "the first time is kept")
-	require.NoError(t, f.repo.RecordReveal(ctx, alice, 1, signals.KindTags))
-	require.Len(t, all(t, f.repo.Reveals(ctx)), 2)
+	require.NoError(t, f.repo.RecordReveal(ctx, f.pool, alice, 1, signals.KindEditorial))
+	require.Equal(t, first, all(t, f.repo.Reveals(ctx, f.pool)), "the first time is kept")
+	require.NoError(t, f.repo.RecordReveal(ctx, f.pool, alice, 1, signals.KindTags))
+	require.Len(t, all(t, f.repo.Reveals(ctx, f.pool)), 2)
 }
 
 func TestVotes(t *testing.T) {
@@ -137,10 +149,10 @@ func TestVotes(t *testing.T) {
 	vote := func(v signals.Vote) {
 		t.Helper()
 		v.UserID, v.ProblemID = objector, 1 // objecting to activity data does not concern votes
-		require.NoError(t, f.repo.SetVote(ctx, v))
+		require.NoError(t, f.repo.SetVote(ctx, f.pool, v))
 	}
 	stored := func() []signals.Vote {
-		vs, err := f.repo.ProblemVotes(ctx, objector, 1)
+		vs, err := f.repo.ProblemVotes(ctx, f.pool, objector, 1)
 		require.NoError(t, err)
 		return vs
 	}
@@ -164,14 +176,14 @@ func TestVotes(t *testing.T) {
 	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: &three})
 	require.Len(t, stored(), 3, "one per ordered pair")
 
-	require.NoError(t, f.repo.DeleteVote(ctx, objector, 1, &two))
+	require.NoError(t, f.repo.DeleteVote(ctx, f.pool, objector, 1, &two))
 	require.Len(t, stored(), 2)
-	require.NoError(t, f.repo.DeleteVote(ctx, objector, 1, nil))
+	require.NoError(t, f.repo.DeleteVote(ctx, f.pool, objector, 1, nil))
 	require.Len(t, stored(), 1)
 	require.Equal(t, &three, stored()[0].VersusProblemID)
 
-	require.NoError(t, f.repo.SetVote(ctx, signals.Vote{UserID: alice, ProblemID: 1}))
-	require.NoError(t, f.repo.DeleteVotes(ctx, objector))
+	require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: alice, ProblemID: 1}))
+	require.NoError(t, f.repo.DeleteVotes(ctx, f.pool, objector))
 	require.Empty(t, stored())
 	require.Equal(t, 1, f.count("difficulty_votes"), "other users' answers stay")
 }
@@ -179,8 +191,8 @@ func TestVotes(t *testing.T) {
 func TestComparisonTarget(t *testing.T) {
 	f := setup(t, "kn_signals_target")
 	ctx, now := t.Context(), time.Now()
-	target := func() int {
-		id, err := f.repo.ComparisonTarget(ctx, alice, 1, now.Add(-signals.CompareWindow))
+	target := func() opt.Option[int] {
+		id, err := f.repo.ComparisonTarget(ctx, f.pool, alice, 1, now.Add(-signals.CompareWindow))
 		require.NoError(t, err)
 		return id
 	}
@@ -188,13 +200,13 @@ func TestComparisonTarget(t *testing.T) {
 	f.submit(2, alice, 2, 60, now)                                        // not solved
 	f.submit(3, alice, 3, 100, now.Add(-signals.CompareWindow-time.Hour)) // too long ago
 	f.submit(4, solver, 4, 100, now)                                      // someone else's
-	require.Zero(t, target())
+	require.Equal(t, opt.None[int](), target())
 	f.submit(5, alice, 5, 100, now.Add(-48*time.Hour))
 	f.submit(6, alice, 6, 100, now.Add(-24*time.Hour))
-	require.Equal(t, 6, target(), "the most recent")
+	require.Equal(t, opt.Some(6), target(), "the most recent")
 	six := 6
-	require.NoError(t, f.repo.SetVote(ctx, signals.Vote{UserID: alice, ProblemID: 1, VersusProblemID: &six}))
-	require.Equal(t, 5, target(), "the most recent not yet compared")
+	require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: alice, ProblemID: 1, VersusProblemID: &six}))
+	require.Equal(t, opt.Some(5), target(), "the most recent not yet compared")
 }
 
 func TestSetOptOut(t *testing.T) {
@@ -202,43 +214,49 @@ func TestSetOptOut(t *testing.T) {
 	ctx := t.Context()
 	for uid := alice; uid <= solver; uid += 2 { // alice and solver
 		f.submit(uid, uid, 1, 0, time.Now())
-		require.NoError(t, f.repo.ReportActivity(ctx, uid, 1, 0))
-		require.NoError(t, f.repo.RecordReveal(ctx, uid, 1, signals.KindTags))
-		require.NoError(t, f.repo.SetVote(ctx, signals.Vote{UserID: uid, ProblemID: 1}))
+		require.NoError(t, f.repo.ReportActivity(ctx, f.pool, uid, 1, 0))
+		require.NoError(t, f.repo.RecordReveal(ctx, f.pool, uid, 1, signals.KindTags))
+		require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: uid, ProblemID: 1}))
 	}
-	require.NoError(t, f.repo.SetOptOut(ctx, alice, true))
+	failure := errors.New("later step")
+	require.Equal(t, failure, f.setOptOut(alice, true, failure))
+	require.Zero(t, f.count("users WHERE id = $1 AND activity_opt_out", alice))
+	require.Equal(t, 2, f.count("problem_views"))
+	require.Equal(t, 2, f.count("problem_reveals"))
+
+	require.NoError(t, f.setOptOut(alice, true, nil))
 	for name, n := range map[string]int{
-		"views":   len(all(t, f.repo.Views(ctx))),
-		"reveals": len(all(t, f.repo.Reveals(ctx))),
+		"views":   len(all(t, f.repo.Views(ctx, f.pool))),
+		"reveals": len(all(t, f.repo.Reveals(ctx, f.pool))),
 	} {
 		require.Equal(t, 1, n, "only the other user's %s are left", name)
 	}
-	require.Len(t, all(t, f.repo.Votes(ctx)), 2, "votes of any author")
+	require.Len(t, all(t, f.repo.Votes(ctx, f.pool)), 2, "votes of any author")
 	require.Equal(t, 2, f.count("submissions"))
 
-	exp, err := f.repo.Export(ctx, alice)
+	exp, err := f.repo.Export(ctx, f.pool, alice)
 	require.NoError(t, err)
 	require.Empty(t, exp.Problems)
 	require.Len(t, exp.Answers, 1)
 
-	require.NoError(t, f.repo.SetOptOut(ctx, alice, false))
-	require.Len(t, all(t, f.repo.Views(ctx)), 1, "nothing comes back")
-	require.NoError(t, f.repo.ReportActivity(ctx, alice, 1, 0))
-	require.Len(t, all(t, f.repo.Views(ctx)), 2, "collection resumes")
+	require.NoError(t, f.setOptOut(alice, false, nil))
+	require.Len(t, all(t, f.repo.Views(ctx, f.pool)), 1, "nothing comes back")
+	require.NoError(t, f.repo.ReportActivity(ctx, f.pool, alice, 1, 0))
+	require.Len(t, all(t, f.repo.Views(ctx, f.pool)), 2, "collection resumes")
 }
 
 // A write that is in flight when the user objects must not survive the objection.
 func TestSetOptOutRace(t *testing.T) {
 	f := setup(t, "kn_signals_race")
 	ctx := t.Context()
-	tx, err := f.conn.Pool().Begin(ctx)
+	tx, err := f.pool.Begin(ctx)
 	require.NoError(t, err)
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, "UPDATE users SET activity_opt_out = true WHERE id = $1", alice)
 	require.NoError(t, err)
 
 	done := make(chan error, 1)
-	go func() { done <- f.repo.ReportActivity(ctx, alice, 1, 0) }()
+	go func() { done <- f.repo.ReportActivity(ctx, f.pool, alice, 1, 0) }()
 	select {
 	case <-done:
 		t.Fatal("the write must wait for the objection")
@@ -254,11 +272,11 @@ func TestDeletion(t *testing.T) {
 	ctx, two := t.Context(), 2
 	for _, uid := range []int{alice, solver} {
 		for pb := 1; pb <= 3; pb++ {
-			require.NoError(t, f.repo.ReportActivity(ctx, uid, pb, 0))
-			require.NoError(t, f.repo.RecordReveal(ctx, uid, pb, signals.KindTags))
-			require.NoError(t, f.repo.SetVote(ctx, signals.Vote{UserID: uid, ProblemID: pb}))
+			require.NoError(t, f.repo.ReportActivity(ctx, f.pool, uid, pb, 0))
+			require.NoError(t, f.repo.RecordReveal(ctx, f.pool, uid, pb, signals.KindTags))
+			require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: uid, ProblemID: pb}))
 		}
-		require.NoError(t, f.repo.SetVote(ctx, signals.Vote{UserID: uid, ProblemID: 1, VersusProblemID: &two}))
+		require.NoError(t, f.repo.SetVote(ctx, f.pool, signals.Vote{UserID: uid, ProblemID: 1, VersusProblemID: &two}))
 	}
 	f.exec("INSERT INTO problem_signal_aggregates (problem_id, viewers) VALUES (1, 7), (2, 7)")
 
@@ -293,10 +311,10 @@ func TestFold(t *testing.T) {
 	f.exec("INSERT INTO problem_reveals VALUES (1, 3, 'tags', $1), (2, 3, 'tags', $2)", old, recent)
 	f.exec("INSERT INTO problem_views SELECT i, 4, $1, 10 FROM generate_series(1, 6) i", recent)
 	f.exec("INSERT INTO difficulty_votes VALUES (1, 1, NULL, 1, NULL, true, $1), (1, 1, 2, 1, NULL, true, $1)", old.AddDate(-2, 0, 0))
-	votes := all(t, f.repo.Votes(ctx))
+	votes := all(t, f.repo.Votes(ctx, f.pool))
 
 	aggregates := func() []signals.Aggregate {
-		aggs, err := f.repo.Aggregates(ctx)
+		aggs, err := f.repo.Aggregates(ctx, f.pool)
 		require.NoError(t, err)
 		for i := range aggs {
 			aggs[i].UpdatedAt = time.Time{}
@@ -307,17 +325,17 @@ func TestFold(t *testing.T) {
 		{ProblemID: 1, Viewers: 40, Solvers: 25, TagSolvers: 4, HelpedSolvers: 10, FocusedSecondsSolvers: 250, FocusedSecondsOthers: 150},
 	}
 	for run := 1; run <= 2; run++ {
-		require.NoError(t, f.repo.Fold(ctx, cutoff))
+		require.NoError(t, f.repo.Fold(ctx, f.pool, cutoff))
 		require.Equal(t, want, aggregates(), "run %d", run)
 		require.Equal(t, 6, f.count("problem_views"))
 		require.Equal(t, 6, f.count("problem_views WHERE problem_id = 4"))
 		require.Equal(t, 1, f.count("problem_reveals"))
-		require.Equal(t, votes, all(t, f.repo.Votes(ctx)))
+		require.Equal(t, votes, all(t, f.repo.Votes(ctx, f.pool)))
 	}
 
 	// A later batch adds to the same row.
 	f.exec("INSERT INTO problem_views SELECT i, 1, $1, 1 FROM generate_series(41, 45) i", old)
-	require.NoError(t, f.repo.Fold(ctx, cutoff))
+	require.NoError(t, f.repo.Fold(ctx, f.pool, cutoff))
 	require.Equal(t, 45, aggregates()[0].Viewers)
 	require.EqualValues(t, 155, aggregates()[0].FocusedSecondsOthers)
 }
@@ -326,17 +344,17 @@ func TestBulkReaders(t *testing.T) {
 	f := setup(t, "kn_signals_bulk")
 	ctx := t.Context()
 	f.exec("INSERT INTO problem_views (user_id, problem_id) VALUES (5, 2), (4, 2), (9, 1)")
-	views := all(t, f.repo.Views(ctx))
+	views := all(t, f.repo.Views(ctx, f.pool))
 	require.Len(t, views, 3)
 	for i, want := range [][2]int{{1, 9}, {2, 4}, {2, 5}} {
 		require.Equal(t, want, [2]int{views[i].ProblemID, views[i].UserID}, "problem, then user")
 	}
-	for range f.repo.Views(ctx) {
+	for range f.repo.Views(ctx, f.pool) {
 		break // stopping early must release the connection
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	for _, err := range f.repo.Views(canceled) {
+	for _, err := range f.repo.Views(canceled, f.pool) {
 		require.True(t, err != nil && strings.Contains(err.Error(), "cancel"), "errors reach the caller: %v", err)
 	}
 }

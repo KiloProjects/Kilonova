@@ -64,6 +64,24 @@ func TestUnitOfWork(t *testing.T) {
 		require.Equal(t, []int{1, 2, 3}, ids(pool))
 	})
 
+	t.Run("without a response", func(t *testing.T) {
+		remove := func(ctx context.Context, tx postgres.Writer, id int) error {
+			_, err := tx.Exec(ctx, "DELETE FROM things WHERE id = $1", id)
+			return err
+		}
+		failure := errors.New("later step")
+		require.Equal(t, failure, db.ReadWriteExec(ctx, 3, func(ctx context.Context, tx postgres.Writer, id int) error {
+			require.NoError(t, remove(ctx, tx, id))
+			return failure
+		}))
+		require.Equal(t, []int{1, 2, 3}, ids(pool))
+
+		_, err := insert(ctx, pool, 5)
+		require.NoError(t, err)
+		require.NoError(t, db.ReadWriteExec(ctx, 5, remove))
+		require.Equal(t, []int{1, 2, 3}, ids(pool))
+	})
+
 	t.Run("failed commit", func(t *testing.T) {
 		_, err := pool.Exec(ctx, "CREATE TABLE late (id int UNIQUE DEFERRABLE INITIALLY DEFERRED)")
 		require.NoError(t, err)

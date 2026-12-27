@@ -40,6 +40,14 @@ func (db *DB) ReadWrite[Req, Resp any](ctx context.Context, req Req, fn func(ctx
 	return inTx(ctx, db, pgx.TxOptions{}, func(tx pgx.Tx) (Resp, error) { return fn(ctx, tx, req) })
 }
 
+// ReadWriteExec is ReadWrite for a unit of work that has no response.
+func (db *DB) ReadWriteExec[Req any](ctx context.Context, req Req, fn func(ctx context.Context, tx Writer, req Req) error) error {
+	_, err := db.ReadWrite(ctx, req, func(ctx context.Context, tx Writer, req Req) (struct{}, error) {
+		return struct{}{}, fn(ctx, tx, req)
+	})
+	return err
+}
+
 // ReadOnly runs fn in a transaction where all queries see the database as of the first one, and
 // where Postgres rejects writes. Otherwise it works as ReadWrite does.
 func (db *DB) ReadOnly[Req, Resp any](ctx context.Context, req Req, fn func(ctx context.Context, tx Reader, req Req) (Resp, error)) (Resp, error) {
