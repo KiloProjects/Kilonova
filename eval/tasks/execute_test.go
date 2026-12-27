@@ -1,11 +1,12 @@
 package tasks
 
 import (
-	"context"
+	"errors"
 	"log/slog"
 	"testing"
 
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/stretchr/testify/require"
 )
@@ -83,15 +84,6 @@ func TestParseResponseMemoryLimit(t *testing.T) {
 	}
 }
 
-type multiboxScheduler struct {
-	eval.BoxScheduler
-	manager, user *eval.RunStats
-}
-
-func (s *multiboxScheduler) RunMultibox2(context.Context, *eval.Multibox2Request, int64, int64) (*eval.Box2Response, []*eval.RunStats, error) {
-	return &eval.Box2Response{Stats: s.manager}, []*eval.RunStats{s.user}, nil
-}
-
 // TestCommunicationManagerOOM: a manager out of memory is not the contestant's
 // memory limit, but the contestant's own failure still comes first.
 func TestCommunicationManagerOOM(t *testing.T) {
@@ -106,11 +98,54 @@ func TestCommunicationManagerOOM(t *testing.T) {
 		"user oom":     {oom, "translate:memory_limit"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			resp, err := ExecuteCommunication(t.Context(), &multiboxScheduler{manager: oom, user: tc.user}, 0,
-				&CommunicationRequest{SubLang: lang, CheckerLang: lang, NumUserSandboxes: 1}, slog.New(slog.DiscardHandler))
+			task := CommunicationTask(t.Context(), 0, &CommunicationRequest{SubLang: lang, CheckerLang: lang, NumUserSandboxes: 1}, slog.New(slog.DiscardHandler))
+			resp, err := task.Resolve(dispatch.Result{Box: &eval.Box2Response{Stats: oom}, UserStats: []*eval.RunStats{tc.user}}, nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, resp.Comments)
 			require.True(t, resp.Score.IsZero())
+		})
+	}
+}
+
+func TestResolveCommunication(t *testing.T) {
+	lang := language.Langs["cpp17"].GraderLang()
+	task := CommunicationTask(t.Context(), 64, &CommunicationRequest{SubLang: lang, CheckerLang: lang, NumUserSandboxes: 2}, slog.New(slog.DiscardHandler))
+	require.Len(t, task.Request.Multibox.UserSandboxConfigs, 2)
+	require.EqualValues(t, 64, task.Request.UserMemQuota)
+
+	resp, err := task.Resolve(dispatch.Result{
+		Box:       &eval.Box2Response{Stats: &eval.RunStats{Time: 3}, ByteFiles: map[string][]byte{"/box/verdict.out": []byte("0.5\n"), "/box/verdict.err": []byte("half\n")}},
+		UserStats: []*eval.RunStats{{Time: 1, Memory: 10}, {Time: 2, Memory: 20}},
+	}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "50", resp.Score.String())
+	require.Equal(t, BatchResponse{Time: 2, Memory: 30, Comments: "half"}, resp.BatchResponse)
+
+	resp, err = task.Resolve(dispatch.Result{}, errors.New("grader down"))
+	require.NoError(t, err)
+	require.Equal(t, "translate:internal_error (grader down)", resp.Comments)
+}
+
+func TestResolveBatch(t *testing.T) {
+	task := BatchTask(t.Context(), 64, &BatchRequest{
+		InputName: "stdin", OutputName: "stdout", Lang: language.Langs["cpp17"].GraderLang(), OutputFile: &eval.BucketFile{Filename: "1"},
+	}, slog.New(slog.DiscardHandler))
+	require.EqualValues(t, 64, task.Request.MemQuota)
+
+	for name, tc := range map[string]struct {
+		box  *eval.Box2Response
+		err  error
+		want string
+	}{
+		"fine":           {&eval.Box2Response{Stats: &eval.RunStats{}, BucketFiles: []string{"/box/stdout"}}, nil, ""},
+		"no output":      {&eval.Box2Response{Stats: &eval.RunStats{}}, nil, "No output file found"},
+		"timeout":        {&eval.Box2Response{Stats: &eval.RunStats{Status: "TO"}}, nil, "translate:timeout"},
+		"executor error": {nil, errors.New("grader down"), "translate:internal_error (grader down)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp, err := task.Resolve(dispatch.Result{Box: tc.box}, tc.err)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, resp.Comments)
 		})
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,11 +33,13 @@ type stubLangs struct {
 
 func (s stubLangs) LanguageVersions(context.Context) map[string]string { return s.versions }
 
+var testCapacity = dispatch.Cost{Slots: 12, MemoryKB: 16 << 20}
+
 func startTestGrader(t *testing.T, sched eval.Box3Scheduler, langs eval.LanguageManager, token string) string {
 	t.Helper()
 	reg := NewClientRegistry()
 	require.NoError(t, reg.Add(token, "platform-test", ""))
-	srv := httptest.NewServer(reg.Auth(NewGraderServer(sched, langs).Handler()))
+	srv := httptest.NewServer(reg.Auth(NewGraderServer(sched, langs, testCapacity).Handler()))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
@@ -78,15 +81,16 @@ func TestLanguagesRefusesBuildMismatch(t *testing.T) {
 	url := startTestGrader(t, &recordingSched{}, langs, "tok")
 
 	// Same binary on both ends: succeeds and carries the versions through.
-	got, err := NewGraderClient(nil, url, "tok").languageVersions(context.Background())
+	got, capacity, err := NewGraderClient(nil, url, "tok").languageVersions(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "14", got["cpp"])
+	require.Equal(t, testCapacity, capacity)
 
 	// A grader on another build: refused before any run can be sent.
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		encode(w, languagesResp{Build: "someone-else", Versions: langs.versions})
 	}))
 	t.Cleanup(other.Close)
-	_, err = NewGraderClient(nil, other.URL, "tok").languageVersions(context.Background())
+	_, _, err = NewGraderClient(nil, other.URL, "tok").languageVersions(context.Background())
 	require.ErrorContains(t, err, "someone-else", "mismatched build was accepted")
 }

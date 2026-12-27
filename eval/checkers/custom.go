@@ -15,6 +15,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/datastore"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/eval/tasks"
 	"github.com/shopspring/decimal"
@@ -40,7 +41,7 @@ type customCheckerInput struct {
 
 // note that customChecker should not be used between submissions
 type customChecker struct {
-	mgr      eval.BoxScheduler
+	unit     *dispatch.Unit
 	langMgr  eval.LanguageManager
 	pb       *kilonova.Problem
 	filename string
@@ -66,28 +67,37 @@ func (c *customChecker) CodeFilename() string {
 	return c.filename
 }
 
-// Prepare compiles the checker for the submission
-func (c *customChecker) Prepare(ctx context.Context) (string, error) {
-	var shouldCompile bool
+// compiled reports whether the stored binary is that of the checker's current source.
+func (c *customChecker) compiled(ctx context.Context) bool {
 	modtime, err := c.store.Checkers().Modtime(fmt.Sprintf("%d.bin", c.pb.ID))
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			slog.WarnContext(ctx, "Checker stat error", slog.Any("err", err))
 		}
-		shouldCompile = true
-	} else if modtime.Before(c.lastUpdatedAt) {
-		shouldCompile = true
+		return false
 	}
+	return !modtime.Before(c.lastUpdatedAt)
+}
 
-	if !shouldCompile {
+// Prepare compiles the checker for the submission
+func (c *customChecker) Prepare(ctx context.Context) (string, error) {
+	checkerPrepareMu.RLock() // the binary has its final modification time only once Prepare is done with it
+	compiled := c.compiled(ctx)
+	checkerPrepareMu.RUnlock()
+	if compiled {
 		c.Logger.InfoContext(ctx, "Using cached checker")
 		return "", nil
 	}
 
-	slog.DebugContext(ctx, "Compiling problem checker", slog.Any("problem", c.pb))
-	c.Logger.InfoContext(ctx, "Compiling checker", slog.Any("problem", c.pb))
 	checkerPrepareMu.Lock()
 	defer checkerPrepareMu.Unlock()
+	// Another submission to this problem may have compiled it while this one waited for the lock.
+	if c.compiled(ctx) {
+		c.Logger.InfoContext(ctx, "Using cached checker")
+		return "", nil
+	}
+	slog.DebugContext(ctx, "Compiling problem checker", slog.Any("problem", c.pb))
+	c.Logger.InfoContext(ctx, "Compiling checker", slog.Any("problem", c.pb))
 
 	lang := c.Language()
 	if lang == nil {
@@ -95,7 +105,7 @@ func (c *customChecker) Prepare(ctx context.Context) (string, error) {
 		return "Couldn't compile checker", errors.New("unknown checker language")
 	}
 
-	resp, err := tasks.CompileTask(ctx, c.mgr, &tasks.CompileRequest{
+	resp, err := tasks.Compile(ctx, c.unit, &tasks.CompileRequest{
 		File: &eval.BucketFile{
 			Bucket:   datastore.BucketTypeCheckers,
 			Filename: fmt.Sprintf("%d.bin", c.pb.ID),
@@ -120,7 +130,16 @@ func (c *customChecker) Prepare(ctx context.Context) (string, error) {
 		return fmt.Sprintf("Output:\n%s\nOther:\n%s", resp.Output, resp.Other), kilonova.Statusf(400, "Invalid helper code")
 	}
 
-	c.Logger.InfoContext(ctx, "Compiled checker", slog.Duration("duration", time.Duration(resp.Stats.Time*float64(time.Second))))
+	// Dated like its source: one uploaded while this one was compiling must count as newer.
+	if err := c.store.Checkers().SetModtime(fmt.Sprintf("%d.bin", c.pb.ID), c.lastUpdatedAt); err != nil {
+		return "Couldn't compile checker", err
+	}
+
+	var compileTime time.Duration
+	if resp.Stats != nil { // interpreted languages have none
+		compileTime = time.Duration(resp.Stats.Time * float64(time.Second))
+	}
+	c.Logger.InfoContext(ctx, "Compiled checker", slog.Duration("duration", compileTime))
 
 	return "", nil
 }
@@ -134,12 +153,16 @@ func (c *customChecker) RunChecker(ctx context.Context, subtestID int, testID in
 		task = legacyCheckerTask
 	}
 
-	return task(ctx, c.mgr, c.langMgr, &customCheckerInput{
+	lang := c.Language()
+	if lang == nil {
+		return ErrOut, decimal.Zero
+	}
+	return runChecker(ctx, c.unit, task(lang, &customCheckerInput{
 		c: c,
 
 		subtestID: subtestID,
 		testID:    testID,
-	}, slog.Default())
+	}))
 }
 
 func (c *customChecker) Cleanup(_ context.Context) error {
@@ -147,12 +170,12 @@ func (c *customChecker) Cleanup(_ context.Context) error {
 	return nil // eval.CleanCompilation(-c.sub.ID)
 }
 
-func NewLegacyCustomChecker(mgr eval.BoxScheduler, langMgr eval.LanguageManager, store *datastore.Manager, logger *slog.Logger, pb *kilonova.Problem, filename string, code []byte, subCode []byte, lastUpdatedAt time.Time) Checker {
-	return &customChecker{mgr, langMgr, pb, filename, code, subCode, lastUpdatedAt, logger, store, true}
+func NewLegacyCustomChecker(unit *dispatch.Unit, langMgr eval.LanguageManager, store *datastore.Manager, logger *slog.Logger, pb *kilonova.Problem, filename string, code []byte, subCode []byte, lastUpdatedAt time.Time) Checker {
+	return &customChecker{unit, langMgr, pb, filename, code, subCode, lastUpdatedAt, logger, store, true}
 }
 
-func NewStandardCustomChecker(mgr eval.BoxScheduler, langMgr eval.LanguageManager, store *datastore.Manager, logger *slog.Logger, pb *kilonova.Problem, filename string, code []byte, subCode []byte, lastUpdatedAt time.Time) Checker {
-	return &customChecker{mgr, langMgr, pb, filename, code, subCode, lastUpdatedAt, logger, store, false}
+func NewStandardCustomChecker(unit *dispatch.Unit, langMgr eval.LanguageManager, store *datastore.Manager, logger *slog.Logger, pb *kilonova.Problem, filename string, code []byte, subCode []byte, lastUpdatedAt time.Time) Checker {
+	return &customChecker{unit, langMgr, pb, filename, code, subCode, lastUpdatedAt, logger, store, false}
 }
 
 func initRequest(lang language.GraderLang, job *customCheckerInput) *eval.Box2Request {

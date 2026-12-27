@@ -14,6 +14,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -123,12 +124,12 @@ func (c *GraderClient) RunMultibox3(ctx context.Context, req *eval.Multibox3Requ
 // so one platform shutting down must not drain the grader's boxes.
 func (c *GraderClient) Close(ctx context.Context) error { return nil }
 
-// languageVersions fetches the grader's supported language -> version map and
-// refuses a grader built from a different revision than this platform.
-func (c *GraderClient) languageVersions(ctx context.Context) (map[string]string, error) {
+// languageVersions fetches the grader's supported language -> version map and its
+// sandbox capacity, and refuses a grader built from a different revision than this platform.
+func (c *GraderClient) languageVersions(ctx context.Context) (map[string]string, dispatch.Cost, error) {
 	var out languagesResp
 	if err := c.call(ctx, http.MethodGet, "/languages", nil, &out); err != nil {
-		return nil, err
+		return nil, dispatch.Cost{}, err
 	}
 	// Compare only the release version: images built without .git carry no
 	// "+revision" suffix. NOTE: same version at different commits passes;
@@ -136,7 +137,10 @@ func (c *GraderClient) languageVersions(ctx context.Context) (map[string]string,
 	grader, _, _ := strings.Cut(out.Build, "+")
 	platform, _, _ := strings.Cut(BuildID(), "+")
 	if grader != platform && !kilonova.DebugMode() {
-		return nil, fmt.Errorf("grader build %q does not match platform build %q; deploy both from the same build", out.Build, BuildID())
+		return nil, dispatch.Cost{}, fmt.Errorf("grader build %q does not match platform build %q; deploy both from the same build", out.Build, BuildID())
 	}
-	return out.Versions, nil
+	if out.Slots <= 0 || out.MaxMemKB <= 0 {
+		return nil, dispatch.Cost{}, fmt.Errorf("grader reports no sandbox capacity (%d slots, %d KB)", out.Slots, out.MaxMemKB)
+	}
+	return out.Versions, dispatch.Cost{Slots: out.Slots, MemoryKB: out.MaxMemKB}, nil
 }

@@ -13,19 +13,22 @@ import (
 	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/eval/box"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/scheduler"
 	"github.com/KiloProjects/kilonova/eval/scratch"
+	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/spf13/afero"
 )
 
 // Backend is the sandbox side of grading: the box scheduler (local isolate or a
 // remote grader), its scratch store and the language inventory. Build one per
 // process and share it between every tenant's Handler, so box IDs and the
-// memory budget are handed out once.
+// memory budget are handed out once and all tasks wait in one queue.
 type Backend struct {
-	sched   eval.Box3Scheduler
-	scratch eval.Scratch
-	langs   eval.LanguageManager
+	sched      eval.Box3Scheduler
+	dispatcher *dispatch.Dispatcher
+	langs      eval.LanguageManager
 }
 
 // NewBackend connects to the sandbox described by conf. scratchDir is only used
@@ -38,9 +41,9 @@ func NewBackend(ctx context.Context, conf config.EvalConf, scratchDir string) (*
 	return newLocalBackend(ctx, conf, scratchDir)
 }
 
-// runner wraps the shared scheduler with one tenant's datastore.
-func (b *Backend) runner(store eval.Store) eval.BoxScheduler {
-	return scheduler.NewBox2Wrapper(b.scratch, store, b.sched)
+// runner is one tenant's front on the shared dispatcher, bound to its datastore and flags.
+func (b *Backend) runner(base *sudoapi.BaseAPI) *dispatch.Runner {
+	return b.dispatcher.Runner(base.DataStore(), func() bool { return flags.GraderPreemption.Of(base.Flagset()) })
 }
 
 func (b *Backend) Close(ctx context.Context) error {
@@ -78,9 +81,11 @@ func newLocalBackend(ctx context.Context, conf config.EvalConf, scratchDir strin
 	}
 	slog.InfoContext(ctx, "Running local grader", slog.String("version", boxVersion))
 
+	capacity := dispatch.Cost{Slots: conf.NumConcurrent, MemoryKB: conf.GlobalMaxMem}
+	dispatcher := dispatch.New(graderLogger, dispatch.NewExecutor(bm, sc, capacity))
 	// Version probes only move byte files, so they need no tenant datastore.
-	langs := scheduler.NewLanguageManager(ctx, scheduler.NewBox2Wrapper(sc, nil, bm), graderLogger)
-	return &Backend{sched: bm, scratch: sc, langs: langs}, nil
+	langs := scheduler.NewLanguageManager(ctx, dispatcher.Runner(nil, nil), graderLogger)
+	return &Backend{sched: bm, dispatcher: dispatcher, langs: langs}, nil
 }
 
 // newRemoteBackend wires the platform against a remote grader: JSON control plane
@@ -110,11 +115,16 @@ func newRemoteBackend(ctx context.Context, conf config.EvalConf) (*Backend, erro
 	}
 
 	client := scheduler.NewGraderClient(&http.Client{Transport: transport}, rc.Endpoint, rc.Token)
+	executor := dispatch.NewExecutor(client, remoteScratch, dispatch.Cost{}) // the grader reports its capacity below
+	dispatcher := dispatch.New(graderLogger, executor)
 	// The grader may be down or mid-deploy when the platform starts. Nothing is
 	// evaluated without its language inventory, so keep asking until it answers.
 	var langs eval.LanguageManager
 	err = retry(ctx, time.Second, time.Minute, func() (err error) {
-		langs, err = scheduler.NewRemoteLanguageManager(ctx, client, graderLogger)
+		langs, err = scheduler.NewRemoteLanguageManager(ctx, client, graderLogger, func(capacity dispatch.Cost) {
+			dispatcher.SetCapacity(executor, capacity)
+			slog.InfoContext(ctx, "Remote grader capacity", slog.Int("slots", capacity.Slots), slog.Int64("max_mem_kb", capacity.MemoryKB))
+		})
 		return err
 	})
 	if err != nil {
@@ -122,7 +132,7 @@ func newRemoteBackend(ctx context.Context, conf config.EvalConf) (*Backend, erro
 	}
 
 	slog.InfoContext(ctx, "Running remote grader", slog.String("endpoint", rc.Endpoint))
-	return &Backend{sched: client, scratch: remoteScratch, langs: langs}, nil
+	return &Backend{sched: client, dispatcher: dispatcher, langs: langs}, nil
 }
 
 // retry calls try until it succeeds or ctx ends. It waits first after the first

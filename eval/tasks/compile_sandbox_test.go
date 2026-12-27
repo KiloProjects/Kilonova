@@ -15,6 +15,7 @@ import (
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/eval/box"
 	"github.com/KiloProjects/kilonova/eval/checkers"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/eval/scheduler"
 	"github.com/KiloProjects/kilonova/eval/scratch"
@@ -33,9 +34,9 @@ const firstTestBox = 900
 //	docker run --rm --privileged --cgroupns=host -v "$PWD/tasks.test:/tasks.test:ro" \
 //	  --entrypoint /tasks.test kilonova-grader -test.v -test.run Sandbox
 type sandbox struct {
-	runner eval.BoxScheduler
-	langs  eval.LanguageManager
-	store  *datastore.Manager
+	unit  *dispatch.Unit
+	langs eval.LanguageManager
+	store *datastore.Manager
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -53,10 +54,11 @@ func newSandbox(t *testing.T) *sandbox {
 	require.NoError(t, store.Tests().WriteFile("1.in", strings.NewReader("")))
 
 	sc := scratch.New(afero.NewBasePathFs(afero.NewOsFs(), t.TempDir()))
-	sched, err := scheduler.New(firstTestBox, 1, 2*1024*1024, slog.Default(), sc, box.New)
+	capacity := dispatch.Cost{Slots: 1, MemoryKB: 2 * 1024 * 1024}
+	sched, err := scheduler.New(firstTestBox, capacity.Slots, capacity.MemoryKB, slog.Default(), sc, box.New)
 	require.NoError(t, err)
-	runner := scheduler.NewBox2Wrapper(sc, store, sched)
-	return &sandbox{runner, scheduler.NewLanguageManager(t.Context(), runner, slog.Default()), store}
+	runner := dispatch.New(slog.Default(), dispatch.NewExecutor(sched, sc, capacity)).Runner(store, nil)
+	return &sandbox{runner.Admit(), scheduler.NewLanguageManager(t.Context(), runner, slog.Default()), store}
 }
 
 // compileAndRun returns the compiler output and, if it compiled, the program's output.
@@ -64,7 +66,7 @@ func (s *sandbox) compileAndRun(t *testing.T, lang language.GraderLang, code str
 	t.Helper()
 	binary := &eval.BucketFile{Bucket: datastore.BucketTypeCompiles, Filename: lang.InternalName() + ".bin", Mode: 0777}
 	filename := lang.DefaultFilename()
-	compiled, err := tasks.CompileTask(t.Context(), s.runner, &tasks.CompileRequest{
+	compiled, err := tasks.Compile(t.Context(), s.unit, &tasks.CompileRequest{
 		File:             binary,
 		CodeFiles:        map[string][]byte{lang.SourceName(filename): []byte(code)},
 		Lang:             lang,
@@ -76,13 +78,13 @@ func (s *sandbox) compileAndRun(t *testing.T, lang language.GraderLang, code str
 		return compiled, ""
 	}
 
-	resp, err := tasks.ExecuteBatch(t.Context(), s.runner, 0, &tasks.BatchRequest{
+	resp, err := s.unit.Submit(t.Context(), dispatch.Needed, tasks.BatchTask(t.Context(), 0, &tasks.BatchRequest{
 		InputName: "stdin", OutputName: "stdout",
 		MemoryLimit: 512 * 1024, TimeLimit: 10,
 		CodeFilename: filename, Lang: lang, ExecFile: binary,
 		InputFile:  &eval.BucketFile{Bucket: datastore.BucketTypeTests, Filename: "1.in", Mode: 0666},
 		OutputFile: &eval.BucketFile{Bucket: datastore.BucketTypeSubtests, Filename: lang.InternalName(), Mode: 0666},
-	}, slog.Default())
+	}, slog.Default())).Wait(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, resp.Comments)
 	r, err := s.store.Subtests().Reader(lang.InternalName())
@@ -135,7 +137,7 @@ func TestSandboxCompileEveryLanguage(t *testing.T) {
 			if s.langs.Language("cpp17") == nil {
 				t.Skip("no C++ toolchain")
 			}
-			info, err := checkers.NewStandardCustomChecker(s.runner, s.langs, s.store, slog.Default(),
+			info, err := checkers.NewStandardCustomChecker(s.unit, s.langs, s.store, slog.Default(),
 				&kilonova.Problem{ID: i + 1}, helper.name+".cpp", []byte(helper.code), nil, time.Now()).Prepare(t.Context())
 			require.NoError(t, err, info)
 			_, err = s.store.Checkers().Modtime(strconv.Itoa(i+1) + ".bin")

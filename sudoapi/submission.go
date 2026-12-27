@@ -319,6 +319,16 @@ func (s *BaseAPI) UpdateSubmission(ctx context.Context, id int, status kilonova.
 	return nil
 }
 
+// UpdateWorkingSubmission is UpdateSubmission for the grader's results. It does nothing to a submission
+// that was queued again during its evaluation, which would otherwise be marked finished and not run again.
+func (s *BaseAPI) UpdateWorkingSubmission(ctx context.Context, id int, upd kilonova.SubmissionUpdate) error {
+	if err := s.db.BulkUpdateSubmissions(ctx, kilonova.SubmissionFilter{ID: &id, Status: kilonova.StatusWorking}, upd); err != nil {
+		slog.WarnContext(ctx, "Couldn't update submission", slog.Any("err", err), slog.Int("subID", id))
+		return fmt.Errorf("couldn't update submission: %w", err)
+	}
+	return nil
+}
+
 // RemainingSubmissionCount calculates how many more submissions a user can send
 // The first return value shows how many submissions they can still send
 // The second return value shows whether there is a limit or not

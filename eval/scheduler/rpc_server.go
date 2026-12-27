@@ -12,6 +12,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -37,6 +38,11 @@ type runMultibox3Resp struct {
 type languagesResp struct {
 	Build    string            `json:"build"`
 	Versions map[string]string `json:"versions"`
+
+	// The grader's sandbox capacity. The grader enforces it itself; the platform
+	// needs it to keep its queue on its own side.
+	Slots    int   `json:"slots"`
+	MaxMemKB int64 `json:"max_mem_kb"`
 }
 
 // maxBodySize bounds a control-plane request body. Legit requests are kilobytes.
@@ -71,12 +77,13 @@ var BuildID = sync.OnceValue(func() string {
 // GraderServer exposes a local BoxManager + LanguageManager as JSON-over-HTTP.
 // It holds no platform credentials; every handler just runs the in-process grader.
 type GraderServer struct {
-	sched eval.Box3Scheduler
-	langs eval.LanguageManager
+	sched    eval.Box3Scheduler
+	langs    eval.LanguageManager
+	capacity dispatch.Cost
 }
 
-func NewGraderServer(sched eval.Box3Scheduler, langs eval.LanguageManager) *GraderServer {
-	return &GraderServer{sched: sched, langs: langs}
+func NewGraderServer(sched eval.Box3Scheduler, langs eval.LanguageManager, capacity dispatch.Cost) *GraderServer {
+	return &GraderServer{sched: sched, langs: langs, capacity: capacity}
 }
 
 // Handler returns the control-plane routes. Mount it behind ClientRegistry.Auth.
@@ -130,7 +137,10 @@ func (s *GraderServer) runMultibox3(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *GraderServer) languages(w http.ResponseWriter, r *http.Request) {
-	encode(w, languagesResp{Build: BuildID(), Versions: s.langs.LanguageVersions(r.Context())})
+	encode(w, languagesResp{
+		Build: BuildID(), Versions: s.langs.LanguageVersions(r.Context()),
+		Slots: s.capacity.Slots, MaxMemKB: s.capacity.MemoryKB,
+	})
 }
 
 // --- auth ---

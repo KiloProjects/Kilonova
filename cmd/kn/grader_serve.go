@@ -14,6 +14,7 @@ import (
 
 	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/eval/box"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/scheduler"
 	"github.com/KiloProjects/kilonova/eval/scratch"
 	"github.com/KiloProjects/kilonova/infra/otel"
@@ -78,9 +79,10 @@ var graderServe = &cli.Command{
 		}
 		defer bm.Close(ctx)
 
-		// LanguageManager probes versions through the Box2 path (byte files only,
-		// no datastore), so a nil-store wrapper over the box manager suffices.
-		langMgr := scheduler.NewLanguageManager(ctx, scheduler.NewBox2Wrapper(sc, nil, bm), slog.Default())
+		// Version probes only move byte files, so they need no datastore.
+		capacity := dispatch.Cost{Slots: config.Eval.NumConcurrent, MemoryKB: config.Eval.GlobalMaxMem}
+		probes := dispatch.New(slog.Default(), dispatch.NewExecutor(bm, sc, capacity)).Runner(nil, nil)
+		langMgr := scheduler.NewLanguageManager(ctx, probes, slog.Default())
 
 		registry := scheduler.NewClientRegistry()
 		for _, cl := range clients {
@@ -96,7 +98,7 @@ var graderServe = &cli.Command{
 		// Control plane (JSON) and data plane (/scratch) on one listener, behind
 		// one bearer-token check.
 		mux := http.NewServeMux()
-		mux.Handle("/", scheduler.NewGraderServer(bm, langMgr).Handler())
+		mux.Handle("/", scheduler.NewGraderServer(bm, langMgr, capacity).Handler())
 		mux.Handle(scheduler.ScratchHandler(scratchFS))
 
 		// /healthz is the one unauthenticated path: an orchestrator has no token.

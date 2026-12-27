@@ -4,21 +4,24 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/config"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/sudoapi"
+	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
 var (
-	waitingSubs   = kilonova.SubmissionFilter{Status: kilonova.StatusWaiting, Ascending: true, Limit: 41}
-	reevalingSubs = kilonova.SubmissionFilter{Status: kilonova.StatusReevaling, Ascending: true, Limit: 6}
 	workingUpdate = kilonova.SubmissionUpdate{Status: kilonova.StatusWorking}
 
 	// grader.log is process-wide: one Backend and possibly one Handler per tenant share it.
@@ -28,15 +31,20 @@ var (
 	graderLogger *slog.Logger
 )
 
+// Handler evaluates one tenant's submissions, several at a time.
 type Handler struct {
-	sChan chan *kilonova.Submission
-	base  *sudoapi.BaseAPI
-
+	base     *sudoapi.BaseAPI
 	wakeChan chan struct{}
 
-	runner eval.BoxScheduler
+	// execute evaluates one admitted submission. A field so tests can stand in for the sandbox.
+	execute func(ctx context.Context, unit *dispatch.Unit, sub *kilonova.Submission)
 
-	closeOnce sync.Once
+	started atomic.Bool
+	stopped chan struct{} // closed once Start has returned
+
+	mu         sync.Mutex
+	inFlight   map[int]bool // submission ID -> whether it is a re-evaluation
+	lastReeval bool         // whether the last admitted submission was one; used by feed alone
 }
 
 // initLogger opens grader.log once per process; Backend and every Handler share it.
@@ -59,7 +67,10 @@ func initLogger() {
 // shared Backend passed to Start.
 func NewHandler(base *sudoapi.BaseAPI) (*Handler, error) {
 	initLogger()
-	return &Handler{sChan: make(chan *kilonova.Submission, 1), base: base, wakeChan: make(chan struct{}, 1)}, nil
+	return &Handler{
+		base: base, wakeChan: make(chan struct{}, 1),
+		stopped: make(chan struct{}), inFlight: make(map[int]bool),
+	}, nil
 }
 
 func (h *Handler) Wake() {
@@ -69,131 +80,164 @@ func (h *Handler) Wake() {
 	}
 }
 
-func (h *Handler) runSubmission(ctx context.Context, runner eval.BoxScheduler, langMgr eval.LanguageManager, sub *kilonova.Submission) error {
+func (h *Handler) runSubmission(ctx context.Context, unit *dispatch.Unit, langMgr eval.LanguageManager, sub *kilonova.Submission) {
 	ctx, span := otel.Tracer("grader").Start(ctx, "RunSubmission", trace.WithNewRoot(),
 		trace.WithAttributes(attribute.Int("submission.id", sub.ID)))
 	defer span.End()
 
-	// TODO: Do this in a smarter way
-	// var numConc int64
-	// if sub.SubmissionType == kilonova.EvalTypeClassic {
-	// 	numConc = runner.NumConcurrent()
-	// } else {
-	// 	numConc = 1
-	// }
-	// runner, err := runner.SubRunner(h.ctx, numConc)
-	// if err != nil {
-	// 	return err
-	// }
-
-	if err := h.base.UpdateSubmission(ctx, sub.ID, workingUpdate); err != nil {
-		return err
-	}
-	// go func(sub *kilonova.Submission, runner eval.BoxScheduler) {
-	// defer runner.Close(ctx)
-	if err := executeSubmission(ctx, h.base, runner, langMgr, sub); err != nil {
+	if err := executeSubmission(ctx, h.base, unit, langMgr, sub); err != nil {
 		slog.WarnContext(ctx, "Couldn't run submission", slog.Any("err", err))
 	}
-	// }(sub, runner)
-	return nil
 }
 
-func (h *Handler) ScheduleSubmission(ctx context.Context, runner eval.BoxScheduler, langMgr eval.LanguageManager, sub *kilonova.Submission) error {
-	return h.runSubmission(ctx, runner, langMgr, sub)
+// places returns how many more submissions may be admitted, and how many of them may be re-evaluations.
+func (h *Handler) places(limit int) (total, reevals int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	total, reevals = limit-len(h.inFlight), max(1, limit/8)
+	for _, reeval := range h.inFlight {
+		if reeval {
+			reevals--
+		}
+	}
+	return total, min(total, reevals)
 }
 
-func (h *Handler) handle(ctx context.Context, runner eval.BoxScheduler, langMgr eval.LanguageManager) error {
+// feed fills the free places. Re-evaluations go first, because their share is capped: that way
+// fresh submissions cannot starve them. With a single place the two kinds take turns instead.
+func (h *Handler) feed(ctx context.Context, runner *dispatch.Runner, wg *sync.WaitGroup) {
+	limit := flags.GraderMaxSubmissions.Of(h.base.Flagset())
+	if limit <= 0 {
+		limit = max(1, runner.Slots())
+	}
+
+	kinds := []bool{true, false}
+	if limit == 1 && h.lastReeval {
+		kinds = []bool{false, true}
+	}
+	for _, reeval := range kinds {
+		free, reevals := h.places(limit)
+		if reeval {
+			free = reevals
+		}
+		if free <= 0 {
+			continue
+		}
+		subs, err := h.nextSubmissions(ctx, reeval, free)
+		if err != nil {
+			slog.WarnContext(ctx, "Couldn't get queued submissions", slog.Bool("reeval", reeval), slog.Any("err", err))
+			continue
+		}
+		if len(subs) > 0 {
+			graderLogger.InfoContext(ctx, "Found queued submissions", slog.Bool("reeval", reeval), slog.Int("count", len(subs)))
+		}
+		for _, sub := range subs {
+			h.admit(ctx, runner, wg, sub, reeval)
+		}
+	}
+}
+
+// nextSubmissions returns the oldest queued submissions that are not in flight. One that is
+// can be queued again: re-evaluating a whole problem also marks what is being evaluated.
+func (h *Handler) nextSubmissions(ctx context.Context, reeval bool, count int) ([]*kilonova.Submission, error) {
+	h.mu.Lock()
+	inFlight := maps.Clone(h.inFlight)
+	h.mu.Unlock()
+
+	filter := kilonova.SubmissionFilter{Status: kilonova.StatusWaiting, Ascending: true, Limit: count + len(inFlight)}
+	if reeval {
+		filter.Status = kilonova.StatusReevaling
+	}
+	subs, err := h.base.RawSubmissions(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	subs = slices.DeleteFunc(subs, func(sub *kilonova.Submission) bool { _, ok := inFlight[sub.ID]; return ok })
+	return subs[:min(count, len(subs))], nil
+}
+
+func (h *Handler) admit(ctx context.Context, runner *dispatch.Runner, wg *sync.WaitGroup, sub *kilonova.Submission, reeval bool) {
+	if reeval {
+		if err := h.base.ResetSubmission(ctx, sub.ID); err != nil {
+			slog.WarnContext(ctx, "Couldn't reset submission", slog.Any("err", err))
+			return
+		}
+		if fresh, err := h.base.RawSubmission(ctx, sub.ID); err != nil {
+			slog.WarnContext(ctx, "Error refetching submission for reeval", slog.Any("err", err))
+		} else {
+			sub = fresh
+		}
+	}
+	if err := h.base.UpdateSubmission(ctx, sub.ID, workingUpdate); err != nil {
+		slog.WarnContext(ctx, "Couldn't mark submission as working", slog.Any("err", err))
+		return
+	}
+
+	h.mu.Lock()
+	h.inFlight[sub.ID] = reeval
+	h.mu.Unlock()
+	h.lastReeval = reeval
+
+	unit := runner.Admit()
+	wg.Go(func() {
+		defer func() {
+			h.mu.Lock()
+			delete(h.inFlight, sub.ID)
+			h.mu.Unlock()
+			h.Wake()
+		}()
+		h.execute(ctx, unit, sub)
+	})
+}
+
+// handle feeds submissions until ctx ends, then waits for those in flight: their tasks are cancelled with ctx.
+func (h *Handler) handle(ctx context.Context, runner *dispatch.Runner) error {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case _, more := <-h.wakeChan:
-			if !more {
-				return nil
-			}
-			var rewake bool
-
-			subs, err := h.base.RawSubmissions(ctx, waitingSubs)
-			if err != nil {
-				slog.WarnContext(ctx, "Couldn't get waiting submissions", slog.Any("err", err))
-			} else if len(subs) > 0 {
-				graderLogger.InfoContext(ctx, "Found waiting submissions", slog.Int("count", len(subs)))
-				if len(subs) > 40 {
-					subs = subs[:40]
-					rewake = true
-				}
-				for _, sub := range subs {
-					if err := h.ScheduleSubmission(ctx, runner, langMgr, sub); err != nil {
-						slog.WarnContext(ctx, "Couldn't schedule waiting submission", slog.Any("err", err))
-					}
-				}
-			}
-
-			reevalQueue, err := h.base.RawSubmissions(ctx, reevalingSubs)
-			if err != nil {
-				slog.WarnContext(ctx, "Could not get raw submissions", slog.Any("err", err))
-			} else if len(reevalQueue) > 0 {
-				graderLogger.InfoContext(ctx, "Found submissions to reevaluate", slog.Int("count", len(reevalQueue)))
-				if len(reevalQueue) > 5 {
-					reevalQueue = reevalQueue[:5]
-					rewake = true
-				}
-				for _, sub := range reevalQueue {
-					if err := h.base.ResetSubmission(ctx, sub.ID); err != nil {
-						slog.WarnContext(ctx, "Couldn't reset submission", slog.Any("err", err))
-						continue
-					}
-					sub2, err := h.base.RawSubmission(ctx, sub.ID)
-					if err != nil {
-						slog.WarnContext(ctx, "Error refetching submission for reeval", slog.Any("err", err))
-						sub2 = sub
-					}
-					if err := h.ScheduleSubmission(ctx, runner, langMgr, sub2); err != nil {
-						slog.WarnContext(ctx, "Couldn't schedule reevaluation submission", slog.Any("err", err))
-					}
-				}
-			}
-
-			if rewake {
-				// Try to instantly continue working on the queue
-				h.Wake()
-			}
+		case <-h.wakeChan:
+		case <-ticker.C:
 		}
+		h.feed(ctx, runner, &wg)
 	}
 }
 
 // Start runs this tenant's feed loop on backend until ctx ends. It does not close
 // backend, which other tenants may share.
 func (h *Handler) Start(ctx context.Context, backend *Backend) error {
-	runner, langMgr := backend.runner(h.base.DataStore()), backend.langs
-	h.runner = runner
+	h.started.Store(true)
+	defer close(h.stopped)
 
+	h.execute = func(ctx context.Context, unit *dispatch.Unit, sub *kilonova.Submission) {
+		h.runSubmission(ctx, unit, backend.langs, sub)
+	}
 	h.base.RegisterGrader(h) // To allow waking from outside grader
-	h.base.RegisterLanguageManager(langMgr)
-
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
-		for {
-			select {
-			case <-ticker.C:
-				h.Wake()
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
+	h.base.RegisterLanguageManager(backend.langs)
 
 	slog.InfoContext(ctx, "Connected to eval")
 
-	if err := h.handle(ctx, runner, langMgr); err != nil {
+	if err := h.handle(ctx, backend.runner(h.base)); err != nil {
 		slog.ErrorContext(ctx, "Handling error", slog.Any("err", err))
 		return err
 	}
 	return nil
 }
 
+// Close waits, until ctx ends, for the submissions in flight. The context given to Start must have ended.
 func (h *Handler) Close(ctx context.Context) {
-	h.closeOnce.Do(func() { close(h.wakeChan) })
+	if h.started.Load() {
+		select {
+		case <-h.stopped:
+		case <-ctx.Done():
+			slog.WarnContext(ctx, "Submissions were still in flight at shutdown")
+		}
+	}
 	closeAction.Do(func() {
 		// Nothing to close when logs go to stdout (KN_LOG_FILE=false).
 		if c, ok := logFile.(io.Closer); ok {

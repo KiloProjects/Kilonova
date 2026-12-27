@@ -11,6 +11,7 @@ import (
 
 	"github.com/KiloProjects/kilonova/domain/datastore"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/shopspring/decimal"
 )
@@ -42,9 +43,8 @@ type BatchRequest struct {
 	OutputFile *eval.BucketFile
 }
 
-func ExecuteBatch(ctx context.Context, mgr eval.BoxScheduler, memQuota int64, req *BatchRequest, logger *slog.Logger) (*BatchResponse, error) {
-	logger.InfoContext(ctx, "Executing batch subtest", slog.Any("output_file", req.OutputFile), slog.Any("sub_file", req.InputFile))
-
+// BatchTask runs a compiled submission on one test. ctx is only used for logging.
+func BatchTask(ctx context.Context, memQuota int64, req *BatchRequest, logger *slog.Logger) dispatch.Task[*BatchResponse] {
 	bReq := &eval.Box2Request{
 		InputBucketFiles: map[string]*eval.BucketFile{
 			// Test input
@@ -84,23 +84,26 @@ func ExecuteBatch(ctx context.Context, mgr eval.BoxScheduler, memQuota int64, re
 		bReq.RunConfig.OutputPath = "/box/stdout"
 	}
 
-	bResp, err := mgr.RunBox2(ctx, bReq, memQuota)
-	if bResp == nil || err != nil {
-		resp := &BatchResponse{}
-		resp.Comments = "translate:internal_error"
-		if err != nil {
-			resp.Comments += " (" + err.Error() + ")"
-		}
-		return resp, nil
+	return dispatch.Task[*BatchResponse]{
+		Request: dispatch.Request{Box: bReq, MemQuota: memQuota},
+		Resolve: func(res dispatch.Result, err error) (*BatchResponse, error) {
+			if err != nil || res.Box == nil {
+				return &BatchResponse{Comments: internalError(err)}, nil
+			}
+			resp := parseResponse(ctx, res.Box.Stats, logger, req.OutputFile.Filename)
+			if resp.Comments == "" && !slices.Contains(res.Box.BucketFiles, "/box/"+req.OutputName) {
+				resp.Comments = "No output file found"
+			}
+			return &resp, nil
+		},
 	}
+}
 
-	resp := parseResponse(ctx, bResp.Stats, logger, req.OutputFile.Filename)
-
-	if resp.Comments == "" && !slices.Contains(bResp.BucketFiles, "/box/"+req.OutputName) {
-		resp.Comments = "No output file found"
+func internalError(err error) string {
+	if err == nil {
+		return "translate:internal_error"
 	}
-
-	return &resp, nil
+	return "translate:internal_error (" + err.Error() + ")"
 }
 
 type CommunicationRequest struct {
@@ -132,9 +135,9 @@ type CommunicationResponse struct {
 	Score decimal.Decimal
 }
 
-func ExecuteCommunication(ctx context.Context, mgr eval.BoxScheduler, memQuota int64, req *CommunicationRequest, logger *slog.Logger) (*CommunicationResponse, error) {
-	logger.InfoContext(ctx, "Executing communication subtest", slog.Int("subtest_id", req.SubtestID), slog.Int("sub_id", req.SubID))
-
+// CommunicationTask runs a submission's processes against the problem's manager on one test.
+// memQuota is reserved for each user process. ctx is only used for logging.
+func CommunicationTask(ctx context.Context, memQuota int64, req *CommunicationRequest, logger *slog.Logger) dispatch.Task[*CommunicationResponse] {
 	managerReq := &eval.Box2Request{
 		InputBucketFiles: map[string]*eval.BucketFile{
 			// Test input
@@ -197,23 +200,29 @@ func ExecuteCommunication(ctx context.Context, mgr eval.BoxScheduler, memQuota i
 		}
 	}
 
-	bResp, userStats, err := mgr.RunMultibox2(ctx, &eval.Multibox2Request{
-		ManagerSandbox:     managerReq,
-		UserSandboxConfigs: userReqs,
+	return dispatch.Task[*CommunicationResponse]{
+		Request: dispatch.Request{
+			Multibox: &eval.Multibox2Request{
+				ManagerSandbox:     managerReq,
+				UserSandboxConfigs: userReqs,
 
-		UseStdin: req.UseStdin,
-	}, managerMemoryLimit, memQuota)
-	if bResp == nil || err != nil {
-		resp := &CommunicationResponse{}
-		resp.Comments = "translate:internal_error"
-		if err != nil {
-			resp.Comments += " (" + err.Error() + ")"
-		}
-		return resp, nil
+				UseStdin: req.UseStdin,
+			},
+			MemQuota:     managerMemoryLimit,
+			UserMemQuota: memQuota,
+		},
+		Resolve: func(res dispatch.Result, err error) (*CommunicationResponse, error) {
+			return resolveCommunication(ctx, req, res, err, logger), nil
+		},
 	}
-	// spew.Dump(bResp.Stats, userStats)
-	userResp := parseResponse(ctx, mergeStats(userStats...), logger, strconv.Itoa(req.SubtestID))
-	mgrResp := parseResponse(ctx, bResp.Stats, logger, strconv.Itoa(req.SubtestID))
+}
+
+func resolveCommunication(ctx context.Context, req *CommunicationRequest, res dispatch.Result, err error, logger *slog.Logger) *CommunicationResponse {
+	if err != nil || res.Box == nil {
+		return &CommunicationResponse{BatchResponse: BatchResponse{Comments: internalError(err)}}
+	}
+	userResp := parseResponse(ctx, mergeStats(res.UserStats...), logger, strconv.Itoa(req.SubtestID))
+	mgrResp := parseResponse(ctx, res.Box.Stats, logger, strconv.Itoa(req.SubtestID))
 	mgrResp.Time = userResp.Time
 	mgrResp.Memory = userResp.Memory
 	if mgrResp.Comments == "translate:memory_limit" {
@@ -226,23 +235,23 @@ func ExecuteCommunication(ctx context.Context, mgr eval.BoxScheduler, memQuota i
 		return &CommunicationResponse{
 			BatchResponse: userResp,
 			Score:         decimal.Zero,
-		}, nil
+		}
 	}
 
 	if mgrResp.Comments != "" {
 		return &CommunicationResponse{
 			BatchResponse: mgrResp,
 			Score:         decimal.Zero,
-		}, nil
+		}
 	}
 
-	score, output := ParseStandardManagerOutput(bResp)
+	score, output := ParseStandardManagerOutput(res.Box)
 	mgrResp.Comments = output
 
 	return &CommunicationResponse{
 		BatchResponse: mgrResp,
 		Score:         score,
-	}, nil
+	}
 }
 
 func parseResponse(ctx context.Context, stats *eval.RunStats, logger *slog.Logger, outputName string) BatchResponse {

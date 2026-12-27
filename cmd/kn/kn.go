@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -67,6 +68,9 @@ func Kilonova(ctx context.Context) error {
 	base.Start(ctx)
 	defer base.Close()
 
+	// One grace period, from the first caller on, for the web server and the grader together.
+	shutdownDeadline := sync.OnceValue(func() time.Time { return time.Now().Add(15 * time.Second) })
+
 	// Initialize components
 	if config.Eval.Mode == "off" {
 		// Another platform on this database grades, so this one must not take
@@ -78,9 +82,20 @@ func Kilonova(ctx context.Context) error {
 			slog.ErrorContext(ctx, "Could not initialize grader", slog.Any("err", err))
 			return err
 		}
-		defer graderHandler.Close(context.WithoutCancel(ctx))
+		backendClosed := make(chan struct{})
+		defer func() {
+			closeCtx, cancel := context.WithDeadline(context.WithoutCancel(ctx), shutdownDeadline())
+			defer cancel()
+			// Closing the backend waits for interrupted sandboxes to be cleaned up.
+			select {
+			case <-backendClosed:
+			case <-closeCtx.Done():
+			}
+			graderHandler.Close(closeCtx)
+		}()
 
 		go func() {
+			defer close(backendClosed)
 			backend, err := grader.NewBackend(ctx, config.Eval, config.Common.ScratchDir())
 			if err != nil {
 				slog.ErrorContext(ctx, "Could not start grader", slog.Any("err", err))
@@ -143,7 +158,7 @@ func Kilonova(ctx context.Context) error {
 		// ctx is the signal context and is already cancelled by the time we get
 		// here, so Shutdown needs an independent deadline or it drains nothing.
 		draining.Store(true)
-		shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		shutCtx, cancel := context.WithDeadline(context.WithoutCancel(ctx), shutdownDeadline())
 		defer cancel()
 		if err := server.Shutdown(shutCtx); err != nil {
 			slog.ErrorContext(ctx, "Error shutting down", slog.Any("err", err))

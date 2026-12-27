@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/eval/scratch"
 	"github.com/spf13/afero"
@@ -94,4 +96,22 @@ func TestRunConfigJSONIsLossless(t *testing.T) {
 	var got eval.Box3Request
 	require.NoError(t, json.Unmarshal(buf, &got))
 	require.Equal(t, in, &got, "Box3Request changed across JSON")
+}
+
+type versionsOnly struct {
+	eval.LanguageManager
+	versions map[string]string
+}
+
+func (v versionsOnly) LanguageVersions(context.Context) map[string]string { return v.versions }
+
+// TestCapacityOverWire: the platform learns the grader's capacity with its languages, again on every resync.
+func TestCapacityOverWire(t *testing.T) {
+	url := startTestGrader(t, &echoSched{}, versionsOnly{versions: map[string]string{"cpp17": "13"}}, "tok")
+	var got []dispatch.Cost
+	langs, err := NewRemoteLanguageManager(t.Context(), NewGraderClient(nil, url, "tok"), slog.Default(), func(c dispatch.Cost) { got = append(got, c) })
+	require.NoError(t, err)
+	require.NoError(t, langs.(*LanguageManager).Resync(t.Context()))
+	require.Equal(t, []dispatch.Cost{testCapacity, testCapacity}, got)
+	require.NotNil(t, langs.Language("cpp17"))
 }

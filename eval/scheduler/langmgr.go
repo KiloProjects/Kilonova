@@ -13,13 +13,14 @@ import (
 	"sync/atomic"
 
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/eval/tasks"
 )
 
 type LanguageManager struct {
-	scheduler eval.BoxScheduler
-	logger    *slog.Logger
+	runner *dispatch.Runner // nil in remote mode
+	logger *slog.Logger
 
 	// supported is swapped atomically so lookups stay lock-free across resync.
 	supported atomic.Pointer[map[string]language.GraderLang]
@@ -43,8 +44,9 @@ func (mgr *LanguageManager) getLangVersions(ctx context.Context) map[string]stri
 	mgr.versionsMu.Lock()
 	defer mgr.versionsMu.Unlock()
 	mgr.languageVersions = make(map[string]string)
+	unit := mgr.runner.Admit()
 	for name, lang := range mgr.langs() {
-		ver, err := tasks.VersionTask(ctx, mgr.scheduler, lang)
+		ver, err := unit.Submit(ctx, dispatch.Needed, tasks.VersionTask(lang)).Wait(ctx)
 		if err != nil {
 			slog.WarnContext(ctx, "Could not get version for language", slog.String("lang", name))
 			ver = "ERR"
@@ -101,14 +103,17 @@ func (mgr *LanguageManager) Resync(ctx context.Context) error {
 // NewRemoteLanguageManager builds a platform-side LanguageManager whose inventory
 // is pulled from a remote grader. It rebuilds full language behavior from the
 // binary's compiled-in language.Langs, filtered to the grader's supported names.
-func NewRemoteLanguageManager(ctx context.Context, client *GraderClient, logger *slog.Logger) (eval.LanguageManager, error) {
+// The grader reports its sandbox capacity in the same response, and onCapacity gets
+// it on every resync.
+func NewRemoteLanguageManager(ctx context.Context, client *GraderClient, logger *slog.Logger, onCapacity func(dispatch.Cost)) (eval.LanguageManager, error) {
 	mgr := &LanguageManager{
 		logger: logger,
 		refetch: func(ctx context.Context) (map[string]language.GraderLang, map[string]string, error) {
-			versions, err := client.languageVersions(ctx)
+			versions, capacity, err := client.languageVersions(ctx)
 			if err != nil {
 				return nil, nil, err
 			}
+			onCapacity(capacity)
 			langs := make(map[string]language.GraderLang, len(versions))
 			for name := range versions {
 				if l, ok := language.Langs[name]; ok {
@@ -157,10 +162,10 @@ func (mgr *LanguageManager) LanguageFromFilename(filename string) language.Grade
 	return mgr.Language(bestLang)
 }
 
-func NewLanguageManager(ctx context.Context, scheduler eval.BoxScheduler, logger *slog.Logger) eval.LanguageManager {
+func NewLanguageManager(ctx context.Context, runner *dispatch.Runner, logger *slog.Logger) eval.LanguageManager {
 	mgr := &LanguageManager{
-		scheduler: scheduler,
-		logger:    logger,
+		runner: runner,
+		logger: logger,
 	}
 	supported := supportedLanguages(ctx)
 	mgr.supported.Store(&supported)

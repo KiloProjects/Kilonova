@@ -48,17 +48,6 @@ type Sandbox interface {
 	io.Closer
 }
 
-type BoxScheduler interface {
-	RunBox2(ctx context.Context, req *Box2Request, memQuota int64) (*Box2Response, error)
-	// RunMultibox2 is used for communication type problems.
-	// It is used to run the manager's sandbox and the user's sandbox in parallel.
-	// The response is returned for the manager sandbox.
-	// The stats are returned for the user sandboxes.
-	RunMultibox2(ctx context.Context, req *Multibox2Request, managerMemQuota int64, individualMemQuota int64) (*Box2Response, []*RunStats, error)
-
-	Close(context.Context) error
-}
-
 // ErrRunOver is the cancellation cause for a process of a communication run that is
 // stopped because its counterpart has finished. That is a normal end, not a cancelled
 // run: its statistics (time, memory) still count.

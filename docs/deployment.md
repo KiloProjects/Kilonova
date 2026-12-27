@@ -175,6 +175,25 @@ The shipped compose file is a working stack, not a hardened one. Before real use
 - Pin image tags. Language versions come from the base image and are reported by
   probing, not asserted, so a rebuild can change the compiler contestants get.
 
+## Grading capacity and queue
+
+The platform keeps the queue of sandbox runs and sends a grader only what it has
+room for. It learns the capacity (`KN_SANDBOX_NUM_CONCURRENT` and
+`KN_SANDBOX_GLOBAL_MAX_MEM_KB` of the *grader*) from `GET /languages` when it
+connects, so restart the platform after changing them. Two runtime flags tune it,
+under *Grading* in the admin settings:
+
+- `behavior.grader.max_concurrent_submissions`: submissions evaluated at the same
+  time. `0` (default) means as many as the grader has sandboxes, `1` evaluates
+  them one by one. Re-evaluations get at most an eighth of the places, and at
+  least one.
+- `behavior.grader.preemption`: whether a run that is needed may interrupt a
+  speculative one when no sandbox is free. On by default.
+
+The memory budget is shared by everything that runs at once. A compilation takes
+1 GB of it, so a budget below `1048576` cannot compile anything, and one of 2 GB
+compiles two submissions at a time.
+
 ## Notes on languages
 
 The grader image is deliberately fat: languages are discovered by probing for

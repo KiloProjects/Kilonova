@@ -9,6 +9,7 @@ import (
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/datastore"
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/eval/tasks"
 	"github.com/shopspring/decimal"
@@ -18,7 +19,7 @@ var _ Checker = (*aiChecker)(nil)
 
 // aiChecker is the checker for AI-style problems
 type aiChecker struct {
-	mgr  eval.BoxScheduler
+	unit *dispatch.Unit
 	pb   *kilonova.Problem
 	code []byte
 
@@ -32,9 +33,9 @@ type aiChecker struct {
 	filename string
 }
 
-func NewAIChecker(mgr eval.BoxScheduler, store *datastore.Manager, logger *slog.Logger, pb *kilonova.Problem, filename string, code []byte, uvToml []byte, uvLock []byte) Checker {
+func NewAIChecker(unit *dispatch.Unit, store *datastore.Manager, logger *slog.Logger, pb *kilonova.Problem, filename string, code []byte, uvToml []byte, uvLock []byte) Checker {
 	return &aiChecker{
-		mgr:    mgr,
+		unit:   unit,
 		pb:     pb,
 		code:   code,
 		uvToml: uvToml,
@@ -52,7 +53,7 @@ func (c *aiChecker) Prepare(ctx context.Context) (string, error) {
 	// Run an `uv sync` on the code, so the compile task just copies the file (uv has set compiled=false)
 
 	lang := c.Language()
-	resp, err := tasks.CompileTask(ctx, c.mgr, &tasks.CompileRequest{
+	resp, err := tasks.Compile(ctx, c.unit, &tasks.CompileRequest{
 		File: &eval.BucketFile{
 			Bucket:   datastore.BucketTypeCheckers,
 			Filename: fmt.Sprintf("%d.bin", c.pb.ID),
@@ -95,6 +96,10 @@ func (c *aiChecker) RunChecker(ctx context.Context, subtestID int, testID int) (
 	checkerPrepareMu.RLock()
 	defer checkerPrepareMu.RUnlock()
 
+	return runChecker(ctx, c.unit, c.task(subtestID, testID))
+}
+
+func (c *aiChecker) task(subtestID int, testID int) dispatch.Task[verdict] {
 	req := &eval.Box2Request{
 		InputBucketFiles: map[string]*eval.BucketFile{
 			"/box/submission.csv": {
@@ -149,13 +154,7 @@ func (c *aiChecker) RunChecker(ctx context.Context, subtestID int, testID int) (
 		},
 	}
 
-	resp, err := c.mgr.RunBox2(ctx, req, checkerMemoryLimit)
-	if resp == nil || err != nil {
-		return "Couldn't run AI checker", decimal.Zero
-	}
-
-	percentage, output := tasks.ParseStandardManagerOutput(resp)
-	return output, percentage
+	return checkerTask(req, "Couldn't run AI checker", tasks.ParseStandardManagerOutput)
 }
 
 func (c *aiChecker) Language() language.GraderLang {

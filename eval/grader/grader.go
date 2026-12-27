@@ -16,6 +16,7 @@ import (
 	"github.com/KiloProjects/kilonova/domain/datastore"
 	"github.com/KiloProjects/kilonova/eval"
 	"github.com/KiloProjects/kilonova/eval/checkers"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 	"github.com/KiloProjects/kilonova/eval/tasks"
 	"github.com/KiloProjects/kilonova/sudoapi"
@@ -31,7 +32,7 @@ const (
 type submissionHandler struct {
 	base *sudoapi.BaseAPI
 
-	runner  eval.BoxScheduler
+	unit    *dispatch.Unit
 	langMgr eval.LanguageManager
 
 	settings *kilonova.ProblemEvalSettings
@@ -117,18 +118,18 @@ func (sh *submissionHandler) genSubCompileRequest(ctx context.Context) (*tasks.C
 	return req, nil
 }
 
-func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, runner eval.BoxScheduler, langMgr eval.LanguageManager, sub *kilonova.Submission) error {
+func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, unit *dispatch.Unit, langMgr eval.LanguageManager, sub *kilonova.Submission) error {
 	graderLogger.InfoContext(ctx, "Executing submission", slog.Int("id", sub.ID), slog.Any("status", sub.Status))
 	defer func() {
 		// In case anything ever happens, make sure it is at least marked as finished
-		if err := base.UpdateSubmission(ctx, sub.ID, kilonova.SubmissionUpdate{Status: kilonova.StatusFinished}); err != nil {
+		if err := base.UpdateWorkingSubmission(ctx, sub.ID, kilonova.SubmissionUpdate{Status: kilonova.StatusFinished}); err != nil {
 			slog.WarnContext(ctx, "Couldn't finish submission", slog.Any("err", err))
 		}
 	}()
 
 	sh := submissionHandler{
 		base:    base,
-		runner:  runner,
+		unit:    unit,
 		langMgr: langMgr,
 		sub:     sub,
 		lang:    langMgr.Language(sub.Language),
@@ -182,7 +183,7 @@ func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, runner eval.B
 
 	if info, err := checker.Prepare(ctx); err != nil {
 		info = "Checker compile error:\n" + info
-		if err := base.UpdateSubmission(ctx, sub.ID, kilonova.SubmissionUpdate{
+		if err := base.UpdateWorkingSubmission(ctx, sub.ID, kilonova.SubmissionUpdate{
 			Status: kilonova.StatusFinished, Score: &problem.DefaultPoints,
 			CompileError: new(true), CompileMessage: &info,
 			ChangeVerdict: true, ICPCVerdict: new("test_verdict.internal_error"),
@@ -194,7 +195,7 @@ func executeSubmission(ctx context.Context, base *sudoapi.BaseAPI, runner eval.B
 
 	subTests, err := base.SubTests(ctx, sub.ID)
 	if err != nil {
-		if err := base.UpdateSubmission(ctx, sub.ID, kilonova.SubmissionUpdate{
+		if err := base.UpdateWorkingSubmission(ctx, sub.ID, kilonova.SubmissionUpdate{
 			Status: kilonova.StatusFinished, Score: &problem.DefaultPoints,
 			ChangeVerdict: true, ICPCVerdict: new("test_verdict.internal_error"),
 		}); err != nil {
@@ -274,9 +275,13 @@ func (sh *submissionHandler) handleICPCSubmission(ctx context.Context, checker c
 			continue
 		}
 		score, verdict, err := sh.handleSubTest(ctx, checker, subTest)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "Error handling subtest", slog.Any("err", err))
-			continue
+			// A test that was not evaluated is not a passed one.
+			score, verdict = decimal.Zero, checkers.ErrOut
 		}
 		if !score.Equal(decimal.NewFromInt(100)) {
 			upd.Score = &sh.pb.DefaultPoints
@@ -310,7 +315,7 @@ func (sh *submissionHandler) handleICPCSubmission(ctx context.Context, checker c
 	upd.MaxTime = &time
 	upd.MaxMemory = &memory
 
-	return sh.base.UpdateSubmission(ctx, sh.sub.ID, upd)
+	return sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, upd)
 }
 
 func (sh *submissionHandler) compileSubmission(ctx context.Context) error {
@@ -320,7 +325,7 @@ func (sh *submissionHandler) compileSubmission(ctx context.Context) error {
 		return fmt.Errorf("couldn't generate compilation request: %w", err)
 	}
 
-	resp, err := tasks.CompileTask(ctx, sh.runner, req, graderLogger)
+	resp, err := tasks.Compile(ctx, sh.unit, req, graderLogger)
 	if err != nil {
 		return fmt.Errorf("error from eval: %w", err)
 	}
@@ -329,7 +334,7 @@ func (sh *submissionHandler) compileSubmission(ctx context.Context) error {
 	if resp.Stats != nil {
 		compileTime = &resp.Stats.Time
 	}
-	if err := sh.base.UpdateSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{
+	if err := sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{
 		CompileError: new(!resp.Success), CompileMessage: &resp.Output, CompileTime: compileTime,
 	}); err != nil {
 		spew.Dump(err)
@@ -337,7 +342,7 @@ func (sh *submissionHandler) compileSubmission(ctx context.Context) error {
 	}
 
 	if !resp.Success {
-		if err := sh.base.UpdateSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{
+		if err := sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{
 			Status: kilonova.StatusFinished, Score: &sh.pb.DefaultPoints,
 			ChangeVerdict: true, ICPCVerdict: new("test_verdict.compile_error"),
 		}); err != nil {
@@ -433,7 +438,8 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker che
 		execRequest.OutputName = "stdout"
 	}
 
-	resp, err := tasks.ExecuteBatch(ctx, sh.runner, int64(memoryLimit), execRequest, graderLogger)
+	graderLogger.InfoContext(ctx, "Executing batch subtest", slog.Any("output_file", execRequest.OutputFile), slog.Any("sub_file", execRequest.InputFile))
+	resp, err := sh.unit.Submit(ctx, dispatch.Needed, tasks.BatchTask(ctx, int64(memoryLimit), execRequest, graderLogger)).Wait(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't execute subtest: %w", err)
 	}
@@ -447,6 +453,9 @@ func (sh *submissionHandler) handleBatchSubTest(ctx context.Context, checker che
 
 	if resp.Comments == "" {
 		resp.Comments, testScore = checker.RunChecker(ctx, subTest.ID, *subTest.TestID)
+		if err := ctx.Err(); err != nil {
+			return nil, err // the checker did not get to decide
+		}
 	}
 
 	output := &subtestOutput{
@@ -494,7 +503,8 @@ func (sh *submissionHandler) handleCommunicationSubTest(ctx context.Context, che
 		return nil, fmt.Errorf("checker language not found")
 	}
 
-	resp, err := tasks.ExecuteCommunication(ctx, sh.runner, int64(sh.pb.MemoryLimit), execRequest, graderLogger)
+	graderLogger.InfoContext(ctx, "Executing communication subtest", slog.Int("subtest_id", subTest.ID), slog.Int("sub_id", sh.sub.ID))
+	resp, err := sh.unit.Submit(ctx, dispatch.Needed, tasks.CommunicationTask(ctx, int64(sh.pb.MemoryLimit), execRequest, graderLogger)).Wait(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't execute subtest: %w", err)
 	}
@@ -587,7 +597,7 @@ func (sh *submissionHandler) scoreTests(ctx context.Context) error {
 		time = max(time, subtest.Time)
 	}
 
-	return sh.base.UpdateSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{Status: kilonova.StatusFinished, Score: &score, MaxTime: &time, MaxMemory: &memory})
+	return sh.base.UpdateWorkingSubmission(ctx, sh.sub.ID, kilonova.SubmissionUpdate{Status: kilonova.StatusFinished, Score: &score, MaxTime: &time, MaxMemory: &memory})
 }
 
 func (sh *submissionHandler) getAppropriateChecker(ctx context.Context) (checkers.Checker, error) {
@@ -616,7 +626,7 @@ func (sh *submissionHandler) getAppropriateChecker(ctx context.Context) (checker
 		}
 
 		return checkers.NewAIChecker(
-			sh.runner,
+			sh.unit,
 			sh.base.DataStore(),
 			graderLogger,
 			sh.pb,
@@ -630,7 +640,7 @@ func (sh *submissionHandler) getAppropriateChecker(ctx context.Context) (checker
 	// Legacy checker
 	if sh.settings.LegacyChecker {
 		return checkers.NewLegacyCustomChecker(
-			sh.runner,
+			sh.unit,
 			sh.langMgr,
 			sh.base.DataStore(),
 			graderLogger,
@@ -644,7 +654,7 @@ func (sh *submissionHandler) getAppropriateChecker(ctx context.Context) (checker
 
 	// Standard checker
 	return checkers.NewStandardCustomChecker(
-		sh.runner,
+		sh.unit,
 		sh.langMgr,
 		sh.base.DataStore(),
 		graderLogger,

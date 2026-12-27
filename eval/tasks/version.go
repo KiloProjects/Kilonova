@@ -1,14 +1,13 @@
 package tasks
 
 import (
-	"context"
-
 	"github.com/KiloProjects/kilonova/eval"
+	"github.com/KiloProjects/kilonova/eval/dispatch"
 	"github.com/KiloProjects/kilonova/eval/language"
 )
 
-func VersionTask(ctx context.Context, mgr eval.BoxScheduler, lang language.GraderLang) (string, error) {
-	resp, err := mgr.RunBox2(ctx, &eval.Box2Request{
+func VersionTask(lang language.GraderLang) dispatch.Task[string] {
+	req := &eval.Box2Request{
 		RunConfig: &eval.RunConfig{
 			EnvToSet:    lang.BuildEnv(),
 			Directories: lang.Mounts(),
@@ -21,15 +20,18 @@ func VersionTask(ctx context.Context, mgr eval.BoxScheduler, lang language.Grade
 		OutputByteFiles: []string{"/box/version.out"},
 
 		Command: lang.VersionCommand(),
-	}, 0)
-	if err != nil {
-		return "", err
 	}
-
-	data, ok := resp.ByteFiles["/box/version.out"]
-	if !ok {
-		return "???", nil
+	return dispatch.Task[string]{
+		Request: dispatch.Request{Box: req},
+		Resolve: func(res dispatch.Result, err error) (string, error) {
+			if err != nil {
+				return "", err
+			}
+			data, ok := res.Box.ByteFiles["/box/version.out"]
+			if !ok {
+				return "???", nil
+			}
+			return lang.ParseVersion(data), nil
+		},
 	}
-
-	return lang.ParseVersion(data), nil
 }
