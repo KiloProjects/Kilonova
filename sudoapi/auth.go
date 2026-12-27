@@ -123,7 +123,10 @@ func (s *BaseAPI) Signup(ctx context.Context, email, uname, pwd, lang string, th
 		return -1, Statusf(400, "Invalid email.")
 	}
 
-	if exists, err := s.userRepo.UserExists(ctx, s.pgx.Pool(), uname, email); err != nil || exists {
+	if exists, err := s.userRepo.UserExists(ctx, s.pgx.Pool(), uname, email); err != nil {
+		slog.WarnContext(ctx, "Couldn't check if the user already exists", slog.Any("err", err))
+		return -1, errors.New("couldn't check if the user already exists") // shown to visitors
+	} else if exists {
 		return -1, Statusf(400, "User matching email or username already exists!")
 	}
 

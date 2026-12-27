@@ -54,6 +54,15 @@ func TestLookups(t *testing.T) {
 		{"ProblemTest", "tests", func(ctx context.Context, id int) error { _, err := b.ProblemTest(ctx, 1, id); return err }},
 		{"SubTask", "subtasks", func(ctx context.Context, id int) error { _, err := b.SubTask(ctx, id); return err }},
 		{"ProblemSubTask", "subtasks", func(ctx context.Context, id int) error { _, err := b.ProblemSubTask(ctx, 1, id); return err }},
+		{"UserFull", "users", func(ctx context.Context, id int) error { _, err := b.UserFull(ctx, id); return err }},
+		{"UserFullByName", "users", func(ctx context.Context, id int) error {
+			_, err := b.UserFullByName(ctx, name(id, "ADMIN"))
+			return err
+		}},
+		{"UserFullByEmail", "users", func(ctx context.Context, id int) error {
+			_, err := b.UserFullByEmail(ctx, name(id, "admin@x"))
+			return err
+		}},
 		{"ContestQuestion", "contest_questions", func(ctx context.Context, id int) error { _, err := b.ContestQuestion(ctx, id); return err }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

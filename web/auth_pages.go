@@ -148,7 +148,11 @@ func (rt *Web) postForgotPassword() http.HandlerFunc {
 
 		userFull, err := rt.base.UserFullByEmail(r.Context(), email)
 		if err != nil && !errors.Is(err, kilonova.ErrNotFound) {
-			rt.forgotPasswordPage(w, r, kilonova.ErrorCode(err), err.Error(), false)
+			msg := err.Error()
+			if kilonova.ErrorCode(err) == http.StatusInternalServerError {
+				msg = "Couldn't look up the account" // the cause is not for visitors
+			}
+			rt.forgotPasswordPage(w, r, kilonova.ErrorCode(err), msg, false)
 			return
 		}
 		if err == nil {

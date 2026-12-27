@@ -37,17 +37,8 @@ func (s *BaseAPI) UserBrief(ctx context.Context, id int) (*kilonova.UserBrief, e
 }
 
 func (s *BaseAPI) UserFull(ctx context.Context, id int) (*kilonova.UserFull, error) {
-	userFull, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{ID: &id})
-	if err != nil || !userFull.IsSome() {
-		if err != nil {
-			slog.WarnContext(ctx, "Couldn't get user", slog.Any("err", err))
-		}
-		if errors.Is(err, context.Canceled) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("user not found: %w", ErrNotFound)
-	}
-	return userFull.AsPtr(), nil
+	user, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{ID: &id})
+	return found(ctx, "user", user, err)
 }
 
 func (s *BaseAPI) UserBriefByName(ctx context.Context, name string) (*kilonova.UserBrief, error) {
@@ -63,11 +54,8 @@ func (s *BaseAPI) UserFullByName(ctx context.Context, name string) (*kilonova.Us
 	if name == "" {
 		return nil, Statusf(400, "Username not specified")
 	}
-	userFull, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Name: &name})
-	if err != nil || !userFull.IsSome() {
-		return nil, fmt.Errorf("user not found: %w", ErrNotFound)
-	}
-	return userFull.AsPtr(), nil
+	user, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Name: &name})
+	return found(ctx, "user", user, err)
 }
 
 func (s *BaseAPI) UserFullByEmail(ctx context.Context, email string) (*kilonova.UserFull, error) {
@@ -75,11 +63,8 @@ func (s *BaseAPI) UserFullByEmail(ctx context.Context, email string) (*kilonova.
 	if email == "" {
 		return nil, Statusf(400, "Email not specified")
 	}
-	userFull, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Email: &email})
-	if err != nil || !userFull.IsSome() {
-		return nil, fmt.Errorf("user not found: %w", ErrNotFound)
-	}
-	return userFull.AsPtr(), nil
+	user, err := s.userRepo.User(ctx, s.pgx.Pool(), kilonova.UserFilter{Email: &email})
+	return found(ctx, "user", user, err)
 }
 
 func (s *BaseAPI) UsersBrief(ctx context.Context, filter kilonova.UserFilter) ([]*kilonova.UserBrief, error) {
@@ -158,6 +143,8 @@ func (s *BaseAPI) UpdateUsername(ctx context.Context, targetUser *kilonova.UserF
 
 	if _, err := s.UserBriefByName(ctx, newName); err == nil {
 		return Statusf(400, "Name must not be used by anyone currently")
+	} else if !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("couldn't check if the name is free: %w", err)
 	}
 
 	if checkUsed {
@@ -299,7 +286,9 @@ func (s *BaseAPI) GenerateUser(ctx context.Context, uname, pwd, lang string, the
 		return nil, Statusf(400, "Invalid theme.")
 	}
 
-	if exists, err := s.userRepo.UserExists(ctx, s.pgx.Pool(), uname, "INVALID_EMAIL"); err != nil || exists {
+	if exists, err := s.userRepo.UserExists(ctx, s.pgx.Pool(), uname, "INVALID_EMAIL"); err != nil {
+		return nil, fmt.Errorf("couldn't check if the user already exists: %w", err)
+	} else if exists {
 		return nil, Statusf(400, "User matching username already exists!")
 	}
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/KiloProjects/kilonova"
@@ -84,8 +85,11 @@ func (s *API) addDonation(w http.ResponseWriter, r *http.Request) {
 
 	if args.Username != nil && *args.Username != "" {
 		user, err := s.base.UserBriefByName(r.Context(), *args.Username)
-		if err != nil {
+		if errors.Is(err, kilonova.ErrNotFound) {
 			args.RealName = *args.Username
+		} else if err != nil {
+			statusError(w, err)
+			return
 		} else {
 			args.User = user
 		}

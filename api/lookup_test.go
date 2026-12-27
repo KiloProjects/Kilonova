@@ -76,3 +76,28 @@ func TestLookupStatus(t *testing.T) {
 	do(200, "POST", "/problem/1/update/translateStatement", "", "Updated translation")
 	do(200, "POST", "/problem/1/update/transcribeStatement", `{"filename": "statement-ro.pdf"}`, "Created transcription")
 }
+
+func TestDonationUser(t *testing.T) {
+	e := sudoapitest.New(t, "kn_api_donation")
+	handler := New(e.Base, nil).HandlerV1()
+	sid := e.Session(sudoapitest.Admin)
+	donate := func(username string) int {
+		t.Helper()
+		body := `{"username": "` + username + `", "amount": 5, "currency": "EUR", "source": "other", "type": "onetime"}`
+		r := httptest.NewRequestWithContext(e.Ctx(), "POST", "/admin/addDonation", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", sid)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w.Code
+	}
+
+	require.Equal(t, 200, donate("alice"))
+	require.Equal(t, 1, e.Count("donations WHERE user_id = $1", sudoapitest.Alice))
+	require.Equal(t, 200, donate("Someone Else"))
+	require.Equal(t, 1, e.Count("donations WHERE user_id IS NULL AND real_name = 'Someone Else'"))
+
+	e.BreakReads("users") // the admin's session is cached by now
+	require.Equal(t, 500, donate("alice"))
+	require.Equal(t, 2, e.Count("donations"), "a failed lookup must not record the account as a name")
+}

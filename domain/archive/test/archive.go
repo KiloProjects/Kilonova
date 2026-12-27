@@ -585,9 +585,12 @@ func ProcessTestArchive(ctx context.Context, pb *kilonova.Problem, ar fs.FS, bas
 			// First, get the new editors to make sure they are valid
 			for _, editor := range aCtx.props.Editors {
 				user, err := base.UserBriefByName(ctx, editor)
-				if err == nil && user != nil {
-					newEditors = append(newEditors, user)
+				if errors.Is(err, kilonova.ErrNotFound) {
+					continue
+				} else if err != nil {
+					return err
 				}
+				newEditors = append(newEditors, user)
 			}
 
 			if len(newEditors) > 0 {

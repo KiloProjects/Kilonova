@@ -65,8 +65,8 @@ func (Repository) CountUsers(ctx context.Context, r postgres.Reader, filter kilo
 // UserExists says whether or not a user matches either a specific username (case-insensitive), either a specific email address.
 func (repo Repository) UserExists(ctx context.Context, r postgres.Reader, username string, email string) (bool, error) {
 	count, err := repo.CountUsers(ctx, r, kilonova.UserFilter{Name: &username})
-	if err == nil && count > 0 {
-		return true, nil
+	if err != nil || count > 0 {
+		return count > 0, err
 	}
 	count, err = repo.CountUsers(ctx, r, kilonova.UserFilter{Email: &email})
 	return count > 0, err
