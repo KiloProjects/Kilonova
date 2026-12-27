@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
 )
@@ -24,24 +25,13 @@ func (s *DB) ContestRegistrations(ctx context.Context, contestID int, fuzzyName 
 		return nil, err
 	}
 
-	rows, _ := s.conn.Query(ctx, query, args...)
-	regs, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[kilonova.ContestRegistration])
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return []*kilonova.ContestRegistration{}, nil
-		}
-		return nil, err
-	}
-	return regs, nil
+	return postgres.CollectPtr[kilonova.ContestRegistration](ctx, s.conn, query, args...)
 }
 
 func (s *DB) ContestRegistrationCount(ctx context.Context, contestID int) (int, error) {
 	var cnt int
 	err := s.conn.QueryRow(ctx, "SELECT COUNT(*) FROM contest_registrations WHERE contest_id = $1", contestID).Scan(&cnt)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return -1, nil
-		}
 		return -1, err
 	}
 	return cnt, nil
@@ -75,15 +65,7 @@ func (s *DB) DeleteContestRegistration(ctx context.Context, contestID, userID in
 }
 
 func (s *DB) ContestInvitations(ctx context.Context, contestID int) ([]*kilonova.ContestInvitation, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT *, (SELECT COUNT(*) FROM contest_registrations WHERE invitation_id = inv.id) AS redeem_cnt FROM contest_invitations inv WHERE contest_id = $1 ORDER BY expired ASC, created_at DESC", contestID)
-	invitations, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[kilonova.ContestInvitation])
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return invitations, nil
+	return postgres.CollectPtr[kilonova.ContestInvitation](ctx, s.conn, "SELECT *, (SELECT COUNT(*) FROM contest_registrations WHERE invitation_id = inv.id) AS redeem_cnt FROM contest_invitations inv WHERE contest_id = $1 ORDER BY expired ASC, created_at DESC", contestID)
 }
 
 func (s *DB) ContestInvitation(ctx context.Context, id string) (*kilonova.ContestInvitation, error) {

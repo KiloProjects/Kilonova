@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
@@ -101,11 +102,7 @@ func (s *DB) Attachments(ctx context.Context, filter *kilonova.AttachmentFilter)
 		return []*kilonova.Attachment{}, err
 	}
 
-	rows, _ := s.conn.Query(ctx, query, args...)
-	attachments, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[dbAttachment])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.Attachment{}, nil
-	}
+	attachments, err := postgres.CollectPtr[dbAttachment](ctx, s.conn, query, args...)
 	return slicealg.Map(attachments, internalToAttachment), err
 }
 

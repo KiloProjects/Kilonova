@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -74,7 +73,7 @@ func (s *DB) CreateContest(ctx context.Context, name string, cType kilonova.Cont
 // TODO: Convert to taking Contests() and returning the first one
 func (s *DB) Contest(ctx context.Context, id int) (opt.Option[kilonova.Contest], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM contests WHERE id = $1", id)
-	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[dbContest]))
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[dbContest]))
 	return convertRow(ctx, row, err, s.internalToContest)
 }
 
@@ -87,14 +86,8 @@ func (s *DB) Contests(ctx context.Context, filter kilonova.ContestFilter) ([]*ki
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.conn.Query(ctx, sql, args...)
+	contests, err := postgres.CollectPtr[dbContest](ctx, s.conn, sql, args...)
 	if err != nil {
-		return nil, err
-	}
-	contests, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[dbContest])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.Contest{}, nil
-	} else if err != nil {
 		return []*kilonova.Contest{}, err
 	}
 
@@ -111,10 +104,7 @@ func (s *DB) ContestCount(ctx context.Context, filter kilonova.ContestFilter) (i
 
 	var val int
 	if err := s.conn.QueryRow(ctx, sql, args...).Scan(&val); err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return -1, err
-		}
-		val = 0
+		return -1, err
 	}
 	return val, nil
 }
@@ -401,8 +391,7 @@ func (s *DB) ContestClassicLeaderboard(ctx context.Context, contest *kilonova.Co
 		return nil, err
 	}
 
-	rows, _ := s.conn.Query(ctx, query, args...)
-	topList, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[databaseClassicEntry])
+	topList, err := postgres.CollectPtr[databaseClassicEntry](ctx, s.conn, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -493,15 +482,13 @@ func (s *DB) ContestICPCLeaderboard(ctx context.Context, contest *kilonova.Conte
 		leaderboard.ProblemNames[pb.ID] = pb.Name
 	}
 
-	var topList []*databaseICPCEntry
-
 	where, args := "1 = 1", []any{contest.ID, freezeTime, contest.Type == kilonova.ContestTypeVirtual}
 	if generated != nil {
 		where = "EXISTS (SELECT 1 FROM users WHERE user_id = users.id AND generated = $4)"
 		args = append(args, *generated)
 	}
 
-	err = Select(s.conn, ctx, &topList, "SELECT *, $2 AS freeze_time FROM contest_icpc_view($1, $2, $3) WHERE "+where+" ORDER BY num_solved DESC, penalty ASC NULLS LAST, last_time ASC NULLS LAST, user_id", args...)
+	topList, err := postgres.CollectPtr[databaseICPCEntry](ctx, s.conn, "SELECT *, $2 AS freeze_time FROM contest_icpc_view($1, $2, $3) WHERE "+where+" ORDER BY num_solved DESC, penalty ASC NULLS LAST, last_time ASC NULLS LAST, user_id", args...)
 	if err != nil {
 		slog.WarnContext(ctx, "Couldn't get ICPC leaderboard", slog.Any("err", err))
 		return nil, err
@@ -526,15 +513,7 @@ func (s *DB) SetMossURL(ctx context.Context, subID int, url string) error {
 }
 
 func (s *DB) MossSubmissions(ctx context.Context, contestID int) ([]*kilonova.MOSSSubmission, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM moss_submissions WHERE contest_id = $1 ORDER BY created_at DESC", contestID)
-	subs, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[kilonova.MOSSSubmission])
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return subs, nil
+	return postgres.CollectPtr[kilonova.MOSSSubmission](ctx, s.conn, "SELECT * FROM moss_submissions WHERE contest_id = $1 ORDER BY created_at DESC", contestID)
 }
 
 // Contest problems

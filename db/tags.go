@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/infra/postgres"
@@ -13,48 +12,23 @@ import (
 // TODO: Tag filtering in a single function
 
 func (s *DB) Tags(ctx context.Context) ([]*kilonova.Tag, error) {
-	var tags []*kilonova.Tag
-	err := Select(s.conn, ctx, &tags, "SELECT * FROM tags ORDER BY name ASC")
-	if errors.Is(err, pgx.ErrNoRows) || (tags == nil && err == nil) {
-		return []*kilonova.Tag{}, nil
-	}
-	if err != nil {
-		return []*kilonova.Tag{}, err
-	}
-	return tags, err
+	return postgres.CollectPtr[kilonova.Tag](ctx, s.conn, "SELECT * FROM tags ORDER BY name ASC")
 }
 
 func (s *DB) TagsByID(ctx context.Context, tagIDs []int) ([]*kilonova.Tag, error) {
-	var tags []*kilonova.Tag
-	err := Select(s.conn, ctx, &tags, "SELECT * FROM tags WHERE id = ANY($1) ORDER BY name ASC", tagIDs)
-	if errors.Is(err, pgx.ErrNoRows) || (tags == nil && err == nil) {
-		return []*kilonova.Tag{}, nil
-	}
-	if err != nil {
-		return []*kilonova.Tag{}, err
-	}
-	return tags, err
+	return postgres.CollectPtr[kilonova.Tag](ctx, s.conn, "SELECT * FROM tags WHERE id = ANY($1) ORDER BY name ASC", tagIDs)
 }
 
 func (s *DB) TagsByType(ctx context.Context, tagType kilonova.TagType) ([]*kilonova.Tag, error) {
-	var tags []*kilonova.Tag
-	err := Select(s.conn, ctx, &tags, "SELECT * FROM tags WHERE type = $1 ORDER BY name ASC", tagType)
-	if errors.Is(err, pgx.ErrNoRows) || (tags == nil && err == nil) {
-		return []*kilonova.Tag{}, nil
-	}
-	if err != nil {
-		return []*kilonova.Tag{}, err
-	}
-	return tags, err
+	return postgres.CollectPtr[kilonova.Tag](ctx, s.conn, "SELECT * FROM tags WHERE type = $1 ORDER BY name ASC", tagType)
 }
 
 // RelevantTags returns tags that are most commonly found in problems containing that tag
 func (s *DB) RelevantTags(ctx context.Context, tagID int, max int, lookingUserID int) ([]*kilonova.Tag, error) {
-	var tags []*kilonova.Tag
 	if max <= 0 {
 		max = 10
 	}
-	err := Select(s.conn, ctx, &tags, `
+	return postgres.CollectPtr[kilonova.Tag](ctx, s.conn, `
 	WITH rel_tag_ids AS (
 		SELECT rez.tag_id, COUNT(rez.tag_id) AS stats 
 			FROM problem_tags rez 
@@ -64,28 +38,21 @@ func (s *DB) RelevantTags(ctx context.Context, tagID int, max int, lookingUserID
 	)
 	SELECT tags.* FROM tags, rel_tag_ids WHERE tags.id = rel_tag_ids.tag_id ORDER BY rel_tag_ids.stats DESC LIMIT $2 
 	`, tagID, max, lookingUserID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && tags == nil) {
-		return []*kilonova.Tag{}, nil
-	}
-	if err != nil {
-		return []*kilonova.Tag{}, err
-	}
-	return tags, err
 }
 
 func (s *DB) Tag(ctx context.Context, id int) (opt.Option[kilonova.Tag], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM tags WHERE id = $1 LIMIT 1", id)
-	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[kilonova.Tag]))
+	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[kilonova.Tag]))
 }
 
 func (s *DB) TagByName(ctx context.Context, name string) (opt.Option[kilonova.Tag], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM tags WHERE name = $1 LIMIT 1", name)
-	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[kilonova.Tag]))
+	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[kilonova.Tag]))
 }
 
 func (s *DB) TagByLooseName(ctx context.Context, name string) (opt.Option[kilonova.Tag], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM tags WHERE lower(unaccent(name)) = lower(unaccent($1)) LIMIT 1", name)
-	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[kilonova.Tag]))
+	return postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[kilonova.Tag]))
 }
 
 func (s *DB) UpdateTagName(ctx context.Context, id int, newName string) error {
@@ -134,15 +101,7 @@ func (s *DB) RemoveTag(ctx context.Context, id int) error {
 }
 
 func (s *DB) ProblemTags(ctx context.Context, problemID int) ([]*kilonova.Tag, error) {
-	var tags []*kilonova.Tag
-	err := Select(s.conn, ctx, &tags, "SELECT tags.* FROM tags, problem_tags WHERE tags.id = problem_tags.tag_id AND problem_tags.problem_id = $1 ORDER BY tags.type ASC, tags.name ASC", problemID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && tags == nil) {
-		return []*kilonova.Tag{}, nil
-	}
-	if err != nil {
-		return []*kilonova.Tag{}, err
-	}
-	return tags, err
+	return postgres.CollectPtr[kilonova.Tag](ctx, s.conn, "SELECT tags.* FROM tags, problem_tags WHERE tags.id = problem_tags.tag_id AND problem_tags.problem_id = $1 ORDER BY tags.type ASC, tags.name ASC", problemID)
 }
 
 type ProblemTag struct {
@@ -155,11 +114,7 @@ func (s *DB) ManyProblemsTags(ctx context.Context, problemIDs []int) (map[int][]
 	for _, id := range problemIDs {
 		rezTags[id] = []*kilonova.Tag{}
 	}
-	var tags []*ProblemTag
-	err := Select(s.conn, ctx, &tags, "SELECT tags.*, problem_tags.problem_id FROM tags, problem_tags WHERE tags.id = problem_tags.tag_id AND problem_tags.problem_id = ANY($1) ORDER BY tags.type ASC, tags.name ASC", problemIDs)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && tags == nil) {
-		return rezTags, err
-	}
+	tags, err := postgres.CollectPtr[ProblemTag](ctx, s.conn, "SELECT tags.*, problem_tags.problem_id FROM tags, problem_tags WHERE tags.id = problem_tags.tag_id AND problem_tags.problem_id = ANY($1) ORDER BY tags.type ASC, tags.name ASC", problemIDs)
 	if err != nil {
 		return rezTags, err
 	}

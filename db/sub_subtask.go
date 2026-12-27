@@ -2,10 +2,10 @@ package db
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
@@ -37,11 +37,8 @@ func (s *DB) UpdateSubmissionSubtaskPercentage(ctx context.Context, id int, perc
 }
 
 func (s *DB) SubmissionSubTasksBySubID(ctx context.Context, subid int) ([]*kilonova.SubmissionSubTask, error) {
-	var subtasks []*subSubtask
-	err := Select(s.conn, ctx, &subtasks, "SELECT * FROM submission_subtasks WHERE submission_id = $1 ORDER BY visible_id ASC", subid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubmissionSubTask{}, nil
-	} else if err != nil {
+	subtasks, err := postgres.CollectPtr[subSubtask](ctx, s.conn, "SELECT * FROM submission_subtasks WHERE submission_id = $1 ORDER BY visible_id ASC", subid)
+	if err != nil {
 		return []*kilonova.SubmissionSubTask{}, err
 	}
 
@@ -65,15 +62,12 @@ WITH org AS (
 
 // Note that they will probably not be from the same submission!
 func (s *DB) MaximumScoreSubTasks(ctx context.Context, problemID int, userID int, contestID *int) ([]*kilonova.SubmissionSubTask, error) {
-	var subtasks []*subSubtask
 	args := []any{problemID, userID}
 	if contestID != nil {
 		args = append(args, contestID)
 	}
-	err := Select(s.conn, ctx, &subtasks, getSubmissionSubtaskQuery(contestID != nil), args...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubmissionSubTask{}, nil
-	} else if err != nil {
+	subtasks, err := postgres.CollectPtr[subSubtask](ctx, s.conn, getSubmissionSubtaskQuery(contestID != nil), args...)
+	if err != nil {
 		return []*kilonova.SubmissionSubTask{}, err
 	}
 
@@ -93,13 +87,8 @@ func (s *DB) internalToSubmissionSubTask(ctx context.Context, st *subSubtask) (*
 		submission_subtask_subtests.submission_subtask_id = $1 
 	ORDER BY subtests.visible_id ASC`, st.ID)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
-	if errors.Is(err, pgx.ErrNoRows) {
-		ids = []int{}
-	} else if err != nil {
+	if err != nil {
 		return nil, err
-	}
-	if len(ids) == 0 {
-		ids = []int{}
 	}
 
 	return &kilonova.SubmissionSubTask{

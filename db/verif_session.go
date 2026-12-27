@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -128,12 +129,7 @@ func (s *DB) Sessions(ctx context.Context, filter *SessionFilter) ([]*Session, e
 	filter.filterQuery(fb)
 
 	query := fmt.Sprintf("SELECT * FROM sessions WHERE %s %s %s", fb.Where(), filter.ordering(), FormatLimitOffset(filter.Limit, filter.Offset))
-	rows, _ := s.conn.Query(ctx, query, fb.Args()...)
-	sessions, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[Session])
-	if err != nil && errors.Is(err, pgx.ErrNoRows) {
-		return []*Session{}, nil
-	}
-	return sessions, err
+	return postgres.CollectPtr[Session](ctx, s.conn, query, fb.Args()...)
 }
 func (s *DB) CountSessions(ctx context.Context, filter *SessionFilter) (int, error) {
 	fb := newFilterBuilder()
@@ -219,10 +215,5 @@ func (s *DB) UpdateSessionDevice(ctx context.Context, sid string, uid int, ip *n
 }
 
 func (s *DB) SessionDevices(ctx context.Context, sid string) ([]*SessionDevice, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM session_clients WHERE session_id = $1 ORDER BY last_checked_at DESC", sid)
-	devices, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[SessionDevice])
-	if err != nil && errors.Is(err, pgx.ErrNoRows) {
-		return []*SessionDevice{}, nil
-	}
-	return devices, err
+	return postgres.CollectPtr[SessionDevice](ctx, s.conn, "SELECT * FROM session_clients WHERE session_id = $1 ORDER BY last_checked_at DESC", sid)
 }

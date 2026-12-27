@@ -27,16 +27,6 @@ func Get[T any](conn postgres.Reader, ctx context.Context, dest *T, query string
 	return nil
 }
 
-// Deprecated: use postgres.CollectPtr
-func Select[T any](conn postgres.Reader, ctx context.Context, dest *[]*T, query string, args ...any) error {
-	vals, err := postgres.CollectPtr[T](ctx, conn, query, args...)
-	if err != nil {
-		return err
-	}
-	*dest = vals
-	return nil
-}
-
 func NewPSQL(conn *postgres.DB) *DB {
 	return &DB{conn.Pool(), userpg.NewRepository(conn)}
 }

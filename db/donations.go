@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/util/slicealg"
-	"github.com/jackc/pgx/v5"
 )
 
 type donation struct {
@@ -47,8 +47,7 @@ func (s *DB) CancelSubscription(ctx context.Context, id int, at time.Time) error
 }
 
 func (s *DB) Donations(ctx context.Context) ([]*kilonova.Donation, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM donations ORDER BY donated_at DESC")
-	donations, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[donation])
+	donations, err := postgres.CollectPtr[donation](ctx, s.conn, "SELECT * FROM donations ORDER BY donated_at DESC")
 	if err != nil {
 		return nil, err
 	}

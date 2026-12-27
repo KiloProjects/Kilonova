@@ -2,10 +2,9 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"github.com/KiloProjects/kilonova"
-	"github.com/jackc/pgx/v5"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 )
 
 func (s *DB) CreateExternalResource(ctx context.Context, resource *kilonova.ExternalResource) error {
@@ -20,12 +19,7 @@ func (s *DB) ExternalResources(ctx context.Context, filter kilonova.ExternalReso
 	fb := newFilterBuilder()
 	externalResourceFilterQuery(&filter, fb)
 
-	rows, _ := s.conn.Query(ctx, fmt.Sprintf("SELECT * FROM external_resources WHERE %s %s %s", fb.Where(), getResourceOrdering(filter.Ordering, filter.Descending), FormatLimitOffset(filter.Limit, filter.Offset)), fb.Args()...)
-	resources, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[kilonova.ExternalResource])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.ExternalResource{}, nil
-	}
-	return resources, err
+	return postgres.CollectPtr[kilonova.ExternalResource](ctx, s.conn, fmt.Sprintf("SELECT * FROM external_resources WHERE %s %s %s", fb.Where(), getResourceOrdering(filter.Ordering, filter.Descending), FormatLimitOffset(filter.Limit, filter.Offset)), fb.Args()...)
 }
 
 func (s *DB) UpdateExternalResources(ctx context.Context, filter kilonova.ExternalResourceFilter, upd kilonova.ExternalResourceUpdate) error {

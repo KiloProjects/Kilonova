@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -30,22 +29,18 @@ func (s *DB) CreateSubTask(ctx context.Context, subtask *kilonova.SubTask) error
 
 func (s *DB) SubTask(ctx context.Context, pbid, stvid int) (opt.Option[kilonova.SubTask], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM subtasks WHERE problem_id = $1 AND visible_id = $2", pbid, stvid)
-	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[subtask]))
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[subtask]))
 	return convertRow(ctx, row, err, s.internalToSubTask)
 }
 
 func (s *DB) SubTaskByID(ctx context.Context, stid int) (opt.Option[kilonova.SubTask], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM subtasks WHERE id = $1", stid)
-	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[subtask]))
+	row, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[subtask]))
 	return convertRow(ctx, row, err, s.internalToSubTask)
 }
 
 func (s *DB) SubTasks(ctx context.Context, pbid int) ([]*kilonova.SubTask, error) {
-	var st []*subtask
-	err := Select(s.conn, ctx, &st, "SELECT * FROM subtasks WHERE problem_id = $1 ORDER BY visible_id", pbid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubTask{}, nil
-	}
+	st, err := postgres.CollectPtr[subtask](ctx, s.conn, "SELECT * FROM subtasks WHERE problem_id = $1 ORDER BY visible_id", pbid)
 	sts := []*kilonova.SubTask{}
 	for _, ss := range st {
 		stk, err := s.internalToSubTask(ctx, ss)
@@ -59,11 +54,7 @@ func (s *DB) SubTasks(ctx context.Context, pbid int) ([]*kilonova.SubTask, error
 }
 
 func (s *DB) SubTasksByTest(ctx context.Context, pbid, tid int) ([]*kilonova.SubTask, error) {
-	var st []*subtask
-	err := Select(s.conn, ctx, &st, "SELECT stks.* FROM subtasks stks LEFT JOIN subtask_tests stt ON stks.id = stt.subtask_id WHERE stt.test_id = $1 AND stks.problem_id = $2 ORDER BY visible_id", tid, pbid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubTask{}, nil
-	}
+	st, err := postgres.CollectPtr[subtask](ctx, s.conn, "SELECT stks.* FROM subtasks stks LEFT JOIN subtask_tests stt ON stks.id = stt.subtask_id WHERE stt.test_id = $1 AND stks.problem_id = $2 ORDER BY visible_id", tid, pbid)
 	sts := []*kilonova.SubTask{}
 	for _, ss := range st {
 		stk, err := s.internalToSubTask(ctx, ss)
@@ -151,13 +142,8 @@ WHERE
 ORDER BY tests.visible_id ASC
 `, st.ID)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
-	if errors.Is(err, pgx.ErrNoRows) {
-		ids = []int{}
-	} else if err != nil {
+	if err != nil {
 		return nil, err
-	}
-	if len(ids) == 0 {
-		ids = []int{}
 	}
 
 	return &kilonova.SubTask{

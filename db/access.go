@@ -2,12 +2,11 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user/userpg"
-	"github.com/jackc/pgx/v5"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 )
 
 type accessType string
@@ -31,14 +30,7 @@ func (s *DB) removeAccess(ctx context.Context, tableName, colName string, colVal
 
 func (s *DB) getAccessUsers(ctx context.Context, tableName, colName string, colValue int, rank accessType) ([]*kilonova.UserFull, error) {
 	q := fmt.Sprintf("SELECT users.* FROM users INNER JOIN %s tb ON tb.user_id = users.id WHERE tb.%s = $1 AND tb.access = $2", tableName, colName)
-	rows, err := s.conn.Query(ctx, q, colValue, rank)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.UserFull{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	users, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[userpg.User])
+	users, err := postgres.CollectPtr[userpg.User](ctx, s.conn, q, colValue, rank)
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/user"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
@@ -82,13 +83,12 @@ func (s *DB) SubmissionLookingUser(ctx context.Context, id int, user *kilonova.U
 }
 
 func (s *DB) Submissions(ctx context.Context, filter kilonova.SubmissionFilter) ([]*kilonova.Submission, error) {
-	var subs []*dbSubmission
 	fb := newFilterBuilder()
 	subFilterQuery(&filter, fb)
 
 	query := fmt.Sprintf("SELECT submissions.* FROM submissions WHERE %s %s %s", fb.Where(), getSubmissionOrdering(filter.Ordering, filter.Ascending), FormatLimitOffset(filter.Limit, filter.Offset))
-	err := Select(s.conn, ctx, &subs, query, fb.Args()...)
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
+	subs, err := postgres.CollectPtr[dbSubmission](ctx, s.conn, query, fb.Args()...)
+	if errors.Is(err, context.Canceled) {
 		return []*kilonova.Submission{}, nil
 	} else if err != nil {
 		slog.WarnContext(ctx, "Could not load submisions", slog.Any("err", err))
@@ -105,11 +105,7 @@ func (s *DB) SubmissionCode(ctx context.Context, subID int) ([]byte, error) {
 }
 
 func (s *DB) SubmissionFiles(ctx context.Context, subID int) ([]*kilonova.SubmissionFile, error) {
-	rows, _ := s.conn.Query(ctx, "SELECT * FROM submission_files WHERE submission_id = $1", subID)
-	files, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[dbSubmissionFile])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubmissionFile{}, nil
-	}
+	files, err := postgres.CollectPtr[dbSubmissionFile](ctx, s.conn, "SELECT * FROM submission_files WHERE submission_id = $1", subID)
 	return slicealg.Map(files, s.internalToSubmissionFile), err
 }
 
@@ -124,10 +120,7 @@ func (s *DB) SubmissionCount(ctx context.Context, filter kilonova.SubmissionFilt
 	var val int
 	err := s.conn.QueryRow(ctx, query, fb.Args()...).Scan(&val)
 	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return -1, err
-		}
-		val = 0
+		return -1, err
 	}
 	return val, nil
 }
@@ -139,10 +132,7 @@ func (s *DB) LastSubmissionTime(ctx context.Context, filter kilonova.SubmissionF
 	var val *time.Time
 	err := s.conn.QueryRow(ctx, query, fb.Args()...).Scan(&val)
 	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
-		}
-		val = nil
+		return nil, err
 	}
 	return val, nil
 }

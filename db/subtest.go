@@ -6,29 +6,20 @@ import (
 	"fmt"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/jackc/pgx/v5"
 )
 
 func (s *DB) SubTestsBySubID(ctx context.Context, subid int) ([]*kilonova.SubTest, error) {
-	var subtests []*kilonova.SubTest
-	err := Select(s.conn, ctx, &subtests, "SELECT * FROM submission_tests WHERE submission_id = $1 ORDER BY visible_id ASC", subid)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubTest{}, nil
-	} else if err != nil {
-		return []*kilonova.SubTest{}, err
-	} else if len(subtests) == 0 {
-		return []*kilonova.SubTest{}, nil
-	}
-	return subtests, err
+	return postgres.CollectPtr[kilonova.SubTest](ctx, s.conn, "SELECT * FROM submission_tests WHERE submission_id = $1 ORDER BY visible_id ASC", subid)
 }
 
 func (s *DB) MaximumScoreSubTaskTests(ctx context.Context, problemID int, userID int, contestID *int) ([]*kilonova.SubTest, error) {
-	var subtests []*kilonova.SubTest
 	args := []any{problemID, userID}
 	if contestID != nil {
 		args = append(args, contestID)
 	}
-	err := Select(s.conn, ctx, &subtests, fmt.Sprintf(`
+	return postgres.CollectPtr[kilonova.SubTest](ctx, s.conn, fmt.Sprintf(`
 WITH subtask_ids AS (
 	%s
 ) SELECT DISTINCT ON (sts.id) sts.* 
@@ -37,14 +28,6 @@ WITH subtask_ids AS (
 	  AND ssst.submission_subtask_id = subtask_ids.id 
 	ORDER BY id ASC
 `, getSubmissionSubtaskQuery(contestID != nil)), args...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.SubTest{}, nil
-	} else if err != nil {
-		return []*kilonova.SubTest{}, err
-	} else if len(subtests) == 0 {
-		return []*kilonova.SubTest{}, nil
-	}
-	return subtests, err
 }
 
 func (s *DB) SubTest(ctx context.Context, id int) (*kilonova.SubTest, error) {

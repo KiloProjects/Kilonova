@@ -71,5 +71,5 @@ func (s *DB) ProblemChecklist(ctx context.Context, problemID int) (*kilonova.Pro
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	return chk, nil
+	return chk, err
 }

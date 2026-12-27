@@ -2,11 +2,11 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	sq "github.com/Masterminds/squirrel"
@@ -38,11 +38,7 @@ func (s *DB) BlogPosts(ctx context.Context, filter kilonova.BlogPostFilter) ([]*
 		return nil, err
 	}
 
-	rows, _ := s.conn.Query(ctx, sql, args...)
-	posts, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[dbBlogPost])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+	posts, err := postgres.CollectPtr[dbBlogPost](ctx, s.conn, sql, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -59,9 +55,6 @@ func (s *DB) CountBlogPosts(ctx context.Context, filter kilonova.BlogPostFilter)
 
 	var cnt int
 	err = s.conn.QueryRow(ctx, sql, args...).Scan(&cnt)
-	if errors.Is(err, pgx.ErrNoRows) { // Should never happen
-		return 0, nil
-	}
 	if err != nil {
 		return -1, err
 	}

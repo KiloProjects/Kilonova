@@ -45,9 +45,8 @@ func (s *DB) ProblemLists(ctx context.Context, filter kilonova.ProblemListFilter
 	}
 	q := `SELECT lists.*, COALESCE(cnt.count, 0) AS num_problems, array(SELECT problem_id FROM problem_list_problems WHERE pblist_id = lists.id ORDER BY position ASC, problem_id ASC)::int[] AS list_problems
 	FROM problem_lists lists LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id WHERE ` + fb.Where() + ` ORDER BY lists.id ASC`
-	rows, _ := s.conn.Query(ctx, q, fb.Args()...)
-	lists, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[pblist])
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
+	lists, err := postgres.CollectPtr[pblist](ctx, s.conn, q, fb.Args()...)
+	if errors.Is(err, context.Canceled) {
 		return []*kilonova.ProblemList{}, nil
 	} else if err != nil {
 		return []*kilonova.ProblemList{}, err
@@ -65,10 +64,9 @@ func (s *DB) ProblemListsByProblemID(ctx context.Context, problemID int, showHid
 	q := `SELECT lists.*, COALESCE(cnt.count, 0) AS num_problems, array(SELECT problem_id FROM problem_list_problems WHERE pblist_id = lists.id ORDER BY position ASC, problem_id ASC)::int[] AS list_problems
 	FROM problem_lists lists LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id 
 	WHERE EXISTS (SELECT 1 FROM problem_list_problems WHERE pblist_id = lists.id AND problem_id = $1)` + hidableQ + ` ORDER BY lists.id ASC`
-	rows, _ := s.conn.Query(ctx, q, problemID)
-	lists, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[pblist])
+	lists, err := postgres.CollectPtr[pblist](ctx, s.conn, q, problemID)
 
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
+	if errors.Is(err, context.Canceled) {
 		return []*kilonova.ProblemList{}, nil
 	} else if err != nil {
 		return []*kilonova.ProblemList{}, err
@@ -81,10 +79,9 @@ func (s *DB) ParentProblemListsByPblistID(ctx context.Context, pblistID int) ([]
 	q := `SELECT lists.*, COALESCE(cnt.count, 0) AS num_problems, array(SELECT problem_id FROM problem_list_problems WHERE pblist_id = lists.id ORDER BY position ASC, problem_id ASC)::int[] AS list_problems
 	FROM problem_lists lists LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id 
 	WHERE EXISTS (SELECT 1 FROM problem_list_pblists WHERE parent_id = lists.id AND child_id = $1) ORDER BY lists.id ASC`
-	rows, _ := s.conn.Query(ctx, q, pblistID)
-	lists, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[pblist])
+	lists, err := postgres.CollectPtr[pblist](ctx, s.conn, q, pblistID)
 
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
+	if errors.Is(err, context.Canceled) {
 		return []*kilonova.ProblemList{}, nil
 	} else if err != nil {
 		return []*kilonova.ProblemList{}, err
@@ -94,16 +91,13 @@ func (s *DB) ParentProblemListsByPblistID(ctx context.Context, pblistID int) ([]
 }
 
 func (s *DB) ChildrenProblemListsByPblistID(ctx context.Context, pblistID int) ([]*kilonova.ProblemList, error) {
-	var lists []*pblist
-
 	q := `SELECT lists.*, COALESCE(cnt.count, 0) AS num_problems, array(SELECT problem_id FROM problem_list_problems WHERE pblist_id = lists.id ORDER BY position ASC, problem_id ASC)::int[] AS list_problems
 	FROM (problem_lists lists LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id)
 		INNER JOIN problem_list_pblists plpp ON (plpp.parent_id = $1 AND plpp.child_id = lists.id)
 	ORDER BY plpp.position ASC, lists.id ASC`
-	rows, _ := s.conn.Query(ctx, q, pblistID)
-	lists, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[pblist])
+	lists, err := postgres.CollectPtr[pblist](ctx, s.conn, q, pblistID)
 
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
+	if errors.Is(err, context.Canceled) {
 		return []*kilonova.ProblemList{}, nil
 	} else if err != nil {
 		return []*kilonova.ProblemList{}, err
@@ -117,10 +111,9 @@ func (s *DB) shallowProblemLists(ctx context.Context, parentID int) ([]*kilonova
 	FROM (problem_lists lists INNER JOIN problem_list_pblists plpb ON plpb.parent_id = $1 AND lists.id = plpb.child_id)
 		LEFT JOIN problem_list_pb_count cnt ON cnt.list_id = lists.id
 	ORDER BY plpb.position ASC, lists.id ASC`
-	rows, _ := s.conn.Query(ctx, query, parentID)
-	lists, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[pblist])
+	lists, err := postgres.CollectPtr[pblist](ctx, s.conn, query, parentID)
 
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, context.Canceled) {
+	if errors.Is(err, context.Canceled) {
 		return []*kilonova.ShallowProblemList{}, nil
 	}
 	// TODO: This doesn't match the pattern used by others
@@ -145,7 +138,7 @@ func (s *DB) NumBulkedSolvedPblistProblems(ctx context.Context, userID int, list
 		ListID int `db:"list_id"`
 		Count  int `db:"count"`
 	}])
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		return nil, err
 	}
 	var rez = make(map[int]int)

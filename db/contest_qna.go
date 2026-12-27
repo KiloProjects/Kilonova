@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/KiloProjects/kilonova"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/util/slicealg"
 	"github.com/jackc/pgx/v5"
@@ -61,15 +62,11 @@ func (s *DB) ContestQuestions(ctx context.Context, filter QuestionFilter) ([]*ki
 		fb.AddConstraint("author_id = %s", v)
 	}
 
-	rows, _ := s.conn.Query(
-		ctx,
+	qs, err := postgres.CollectPtr[dbContestQuestion](
+		ctx, s.conn,
 		"SELECT * FROM contest_questions WHERE "+fb.Where()+" ORDER BY created_at DESC "+FormatLimitOffset(filter.Limit, filter.Offset),
 		fb.Args()...,
 	)
-	qs, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[dbContestQuestion])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.ContestQuestion{}, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -96,11 +93,8 @@ func (s *DB) CreateContestAnnouncement(ctx context.Context, contestID int, text 
 }
 
 func (s *DB) ContestAnnouncements(ctx context.Context, contestID int) ([]*kilonova.ContestAnnouncement, error) {
-	var answers []*dbContestAnnouncement
-	err := Select(s.conn, ctx, &answers, `SELECT * FROM contest_announcements WHERE contest_id = $1 ORDER BY created_at DESC`, contestID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.ContestAnnouncement{}, nil
-	} else if err != nil {
+	answers, err := postgres.CollectPtr[dbContestAnnouncement](ctx, s.conn, `SELECT * FROM contest_announcements WHERE contest_id = $1 ORDER BY created_at DESC`, contestID)
+	if err != nil {
 		return []*kilonova.ContestAnnouncement{}, err
 	}
 	return slicealg.Map(answers, s.internalToContestAnnouncement), nil

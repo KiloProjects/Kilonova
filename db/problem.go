@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -63,12 +62,11 @@ type dbScoredProblem struct {
 
 func (s *DB) Problem(ctx context.Context, id int) (opt.Option[kilonova.Problem], error) {
 	rows, _ := s.conn.Query(ctx, "SELECT * FROM problems WHERE id = $1 LIMIT 1", id)
-	pb, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByNameLax[dbProblem]))
+	pb, err := postgres.Optional(pgx.CollectOneRow(rows, pgx.RowToStructByName[dbProblem]))
 	return pb.Map(func(pb dbProblem) kilonova.Problem { return *s.internalToProblem(&pb) }), err
 }
 
 func (s *DB) Problems(ctx context.Context, filter kilonova.ProblemFilter) ([]*kilonova.Problem, error) {
-	var pbs []*dbProblem
 	sb := sq.Select("*").From("problems").Where(problemFilterQuery(&filter)).OrderBy(getProblemOrdering(filter.Ordering, filter.Descending))
 	qb := LimitOffset(sb, filter.Limit, filter.Offset)
 	query, args, err := qb.ToSql()
@@ -76,15 +74,11 @@ func (s *DB) Problems(ctx context.Context, filter kilonova.ProblemFilter) ([]*ki
 		return nil, err
 	}
 
-	err = Select(s.conn, ctx, &pbs, query, args...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.Problem{}, nil
-	}
+	pbs, err := postgres.CollectPtr[dbProblem](ctx, s.conn, query, args...)
 	return slicealg.Map(pbs, s.internalToProblem), err
 }
 
 func (s *DB) ScoredProblems(ctx context.Context, filter kilonova.ProblemFilter, scoreUID, editorUID int) ([]*kilonova.ScoredProblem, error) {
-	var pbs []*dbScoredProblem
 	sb := sq.Select("problems.*").Column(sq.Alias(sq.Expr("?::integer", scoreUID), "user_id")).Column("COALESCE(ms.score, -1) AS score").Column("(editors.user_id IS NOT NULL) AS pb_editor")
 	sb = sb.From("problems").LeftJoin("max_scores ms ON (problems.id = ms.problem_id AND ms.user_id = ?)", scoreUID).LeftJoin("LATERAL (SELECT user_id FROM problem_editors editors WHERE problems.id = editors.problem_id AND editors.user_id = ? LIMIT 1) editors ON TRUE", editorUID)
 	sb = sb.Where(problemFilterQuery(&filter)).OrderBy(getProblemOrdering(filter.Ordering, filter.Descending))
@@ -94,10 +88,7 @@ func (s *DB) ScoredProblems(ctx context.Context, filter kilonova.ProblemFilter, 
 		return nil, err
 	}
 
-	err = Select(s.conn, ctx, &pbs, query, args...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.ScoredProblem{}, nil
-	}
+	pbs, err := postgres.CollectPtr[dbScoredProblem](ctx, s.conn, query, args...)
 	return s.internalToScoredProblems(pbs, scoreUID), err
 }
 
@@ -113,25 +104,17 @@ func (s *DB) CountProblems(ctx context.Context, filter kilonova.ProblemFilter) (
 }
 
 func (s *DB) ContestProblems(ctx context.Context, contestID int) ([]*kilonova.Problem, error) {
-	var pbs []*dbProblem
-	err := Select(s.conn, ctx, &pbs, "SELECT pbs.* FROM problems pbs, contest_problems cpbs WHERE cpbs.problem_id = pbs.id AND cpbs.contest_id = $1 ORDER BY cpbs.position ASC", contestID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.Problem{}, nil
-	}
+	pbs, err := postgres.CollectPtr[dbProblem](ctx, s.conn, "SELECT pbs.* FROM problems pbs, contest_problems cpbs WHERE cpbs.problem_id = pbs.id AND cpbs.contest_id = $1 ORDER BY cpbs.position ASC", contestID)
 	return slicealg.Map(pbs, s.internalToProblem), err
 }
 
 func (s *DB) ScoredContestProblems(ctx context.Context, contestID int, userID int, freezeTime *time.Time) ([]*kilonova.ScoredProblem, error) {
-	var pbs []*dbScoredProblem
-	err := Select(s.conn, ctx, &pbs, `SELECT pbs.*, ms.user_id, ms.score, (editors.user_id IS NOT NULL) AS pb_editor
+	pbs, err := postgres.CollectPtr[dbScoredProblem](ctx, s.conn, `SELECT pbs.*, ms.user_id, ms.score, (editors.user_id IS NOT NULL) AS pb_editor
 FROM (problems pbs INNER JOIN contest_problems cpbs ON cpbs.problem_id = pbs.id) 
 	LEFT JOIN contest_max_scores($1, $3) ms ON (pbs.id = ms.problem_id AND ms.user_id = $2)
 	LEFT JOIN LATERAL (SELECT user_id FROM problem_editors editors WHERE pbs.id = editors.problem_id AND editors.user_id = $2 LIMIT 1) editors ON TRUE
 WHERE cpbs.contest_id = $1 
 ORDER BY cpbs.position ASC`, contestID, userID, freezeTime)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.ScoredProblem{}, nil
-	}
 	return s.internalToScoredProblems(pbs, userID), err
 }
 
@@ -193,12 +176,8 @@ func (s *DB) BulkUpdateProblems(ctx context.Context, filter kilonova.ProblemFilt
 		}
 		return nil, nil, err
 	}
-	rows, _ := s.conn.Query(ctx, query, args...)
-	updatedInfo, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[problemUpdateInfo])
+	updatedInfo, err := postgres.CollectPtr[problemUpdateInfo](ctx, s.conn, query, args...)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil, nil
-		}
 		return nil, nil, err
 	}
 

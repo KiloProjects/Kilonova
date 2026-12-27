@@ -2,13 +2,12 @@ package db
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/KiloProjects/kilonova"
-	"github.com/jackc/pgx/v5"
+	"github.com/KiloProjects/kilonova/infra/postgres"
 )
 
 type auditLog struct {
@@ -32,14 +31,7 @@ func (s *DB) CreateAuditLog(ctx context.Context, msg string, authorID *int, syst
 }
 
 func (s *DB) AuditLogs(ctx context.Context, limit, offset int) ([]*kilonova.AuditLog, error) {
-	rows, err := s.conn.Query(ctx, "SELECT * FROM audit_logs ORDER BY logged_at DESC, id DESC "+FormatLimitOffset(limit, offset))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return []*kilonova.AuditLog{}, nil
-	} else if err != nil {
-		return nil, err
-	}
-
-	logs, err := pgx.CollectRows(rows, pgx.RowToAddrOfStructByName[auditLog])
+	logs, err := postgres.CollectPtr[auditLog](ctx, s.conn, "SELECT * FROM audit_logs ORDER BY logged_at DESC, id DESC "+FormatLimitOffset(limit, offset))
 	if err != nil {
 		return nil, err
 	}
