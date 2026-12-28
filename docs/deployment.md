@@ -193,7 +193,9 @@ under *Grading* in the admin settings:
 Custom executions (`/api/v2/executions`) run programs without a submission and take
 their sandboxes from the same capacity. They are off by default; their flags are
 under *Custom executions* in the admin settings, and
-`behavior.custom_executions.max_concurrent` bounds how many run at once.
+`behavior.custom_executions.max_concurrent` bounds how many run at once. The page at
+`/executions` is for admins and the usernames in `behavior.custom_executions.page_users`;
+the API is open to every logged-in user once the feature is on.
 
 The memory budget is shared by everything that runs at once. A compilation takes
 1 GB of it, so a budget below `1048576` cannot compile anything, and one of 2 GB

@@ -63,6 +63,16 @@ func (s *BaseAPI) customRuns() (*customrun.Service, error) {
 	return s.runs, nil
 }
 
+// CanUseExecutionsPage is only about the page: the API is open to every logged-in user.
+func (s *BaseAPI) CanUseExecutionsPage(user *kilonova.UserBrief) bool {
+	return isAdminOrListed(user, flags.CustomRunsPageUsers.Of(s.flagset))
+}
+
+// CanUseLanguage reports whether the restricted languages (see flags.RestrictedLanguages) leave this one to user.
+func (s *BaseAPI) CanUseLanguage(user *kilonova.UserBrief, name string) bool {
+	return !slices.Contains(flags.RestrictedLanguages.Of(s.flagset), name) || isAdminOrListed(user, flags.RestrictedLanguageUsers.Of(s.flagset))
+}
+
 // CreateExecution runs a program outside of any problem. Communication runs and several inputs are for admins.
 func (s *BaseAPI) CreateExecution(ctx context.Context, user *kilonova.UserBrief, req *ExecutionRequest) (string, error) {
 	runs, err := s.customRuns()
@@ -80,7 +90,7 @@ func (s *BaseAPI) CreateExecution(ctx context.Context, user *kilonova.UserBrief,
 	if lang == nil {
 		return "", Statusf(http.StatusBadRequest, "Language is not available")
 	}
-	if slices.Contains(flags.RestrictedLanguages.Of(s.flagset), req.Language) && !canUseRestrictedLanguages(user, flags.RestrictedLanguageUsers.Of(s.flagset)) {
+	if !s.CanUseLanguage(user, req.Language) {
 		return "", Statusf(http.StatusBadRequest, "You cannot use this language")
 	}
 	filename, err := executionFilename(lang, req.Filename)

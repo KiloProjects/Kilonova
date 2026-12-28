@@ -278,9 +278,8 @@ func (rt *Web) Handler() http.Handler {
 			r.Get("/oauth", rt.adminOAuthClients)
 		})
 
-		// A draft, for admins only so far. sudoapi has the rules for everyone else, so opening it up
-		// takes another middleware here and a form without what only admins may ask for.
-		r.With(rt.mustBeAdmin).Route("/executions", func(r chi.Router) {
+		// For admins and whitelisted users. sudoapi has the rules for what each of them may run.
+		r.With(rt.mustUseExecutionsPage).Route("/executions", func(r chi.Router) {
 			r.Get("/", rt.executionsPage)
 			r.With(csrf.Handler).Post("/", rt.createExecution)
 			r.Get("/{execID}", rt.execution)

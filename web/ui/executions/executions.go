@@ -23,6 +23,7 @@ type Language struct{ Name, PrintableName string }
 
 type PageParams struct {
 	Enabled   bool // feature.custom_executions.enabled
+	Admin     bool // shows what only admins may ask for
 	Languages []Language
 }
 
@@ -35,7 +36,7 @@ func Page(ctx context.Context, p PageParams) Node {
 	return Group{
 		ui.Panel(
 			H1(ui.T(ctx, "executions.title")),
-			If(!p.Enabled, ui.Alert(ui.Warning, ui.T(ctx, "executions.disabled"), Text(" "), A(Href("/admin/settings"), ui.T(ctx, "settings.title")))),
+			If(!p.Enabled, ui.Alert(ui.Warning, ui.T(ctx, "executions.disabled"), If(p.Admin, Group{Text(" "), A(Href("/admin/settings"), ui.T(ctx, "settings.title"))}))),
 			Form(ID("executionForm"), AutoComplete("off"), Attr("x-data", `{problem: "", inputs: 1, language: ""}`),
 				Attr("hx-post", "/executions"), Attr("hx-encoding", "multipart/form-data"), Attr("hx-target", "#executionResult"),
 				ui.Field(ui.T(ctx, "language"),
@@ -59,12 +60,12 @@ func Page(ctx context.Context, p PageParams) Node {
 						ui.Field(ui.T(ctx, "executions.output_name"), ui.Input(Type("text"), Name("output_name"), Value("stdout"))),
 					),
 					ui.Field(ui.T(ctx, "executions.files"), ui.Input(Type("file"), Name("files"), Multiple())),
-					ui.Collapsible(ui.T(ctx, "executions.communication"),
+					If(p.Admin, ui.Collapsible(ui.T(ctx, "executions.communication"),
 						ui.Help(ui.T(ctx, "executions.communication_help")),
 						ui.Field(ui.T(ctx, "executions.manager"), ui.Input(Type("file"), Name("manager"))),
 						ui.Field(ui.T(ctx, "executions.processes"), number("processes", "1", "1", "1")),
 						ui.Checkbox(ui.T(ctx, "executions.stdio"), Name("stdio"), Value("true"), Checked()),
-					),
+					)),
 				),
 
 				Template(Attr("x-for", "i in inputs"), Attr(":key", "i"),
@@ -74,8 +75,10 @@ func Page(ctx context.Context, p PageParams) Node {
 				),
 				ui.ButtonRow(
 					ui.SubmitButton(ui.T(ctx, "executions.run")),
-					ui.Button(ui.Neutral, Attr("@click", "inputs++"), ui.T(ctx, "executions.add_input")),
-					ui.Button(ui.Neutral, Attr("x-show", "inputs > 1"), Attr("x-cloak"), Attr("@click", "inputs--"), ui.T(ctx, "executions.remove_input")),
+					If(p.Admin, Group{
+						ui.Button(ui.Neutral, Attr("@click", "inputs++"), ui.T(ctx, "executions.add_input")),
+						ui.Button(ui.Neutral, Attr("x-show", "inputs > 1"), Attr("x-cloak"), Attr("@click", "inputs--"), ui.T(ctx, "executions.remove_input")),
+					}),
 				),
 			),
 			Script(Raw(formJS)),

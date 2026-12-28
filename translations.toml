@@ -3638,6 +3638,10 @@ ro = "Execuții personalizate"
 en = "Custom executions are switched off on this instance, so nothing will run."
 ro = "Execuțiile personalizate sunt dezactivate pe această instanță, deci nu va rula nimic."
 
+[executions.forbidden]
+en = "You do not have access to custom executions."
+ro = "Nu ai acces la execuțiile personalizate."
+
 [executions.source]
 en = "Source code"
 ro = "Cod sursă"

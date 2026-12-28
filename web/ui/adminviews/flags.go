@@ -214,6 +214,7 @@ var settingsGroups = []settingsGroup{
 	}},
 	{"settings.group.custom_executions", []string{
 		"feature.custom_executions.enabled",
+		"behavior.custom_executions.page_users",
 		"behavior.custom_executions.user_max_minute",
 		"behavior.custom_executions.max_concurrent",
 		"behavior.custom_executions.deadline_seconds",

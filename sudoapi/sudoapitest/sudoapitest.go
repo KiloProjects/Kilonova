@@ -57,9 +57,9 @@ func New(t testing.TB, schema string) *Env {
 // Ctx carries the instance's flags, as every request's context does.
 func (e *Env) Ctx() context.Context { return config.WithFlagset(e.Context(), e.Base.Flagset()) }
 
-func (e *Env) SetFlag(flag config.Flag[bool], on bool) {
+func (e *Env) SetFlag[T any](flag config.Flag[T], value T) {
 	e.Helper()
-	require.NoError(e, flag.Update(e.Ctx(), on))
+	require.NoError(e, flag.Update(e.Ctx(), value))
 }
 
 func (e *Env) Exec(query string, args ...any) {

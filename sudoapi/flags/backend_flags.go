@@ -84,6 +84,7 @@ var (
 // eval/customrun
 var (
 	CustomRunsEnabled       = config.GenFlag("feature.custom_executions.enabled", false, "Let users run programs in the sandbox without a submission")
+	CustomRunsPageUsers     = config.GenFlag("behavior.custom_executions.page_users", []string{}, "Usernames that can use the custom executions page besides admins (the API is open to every logged-in user)")
 	CustomRunsPerMinute     = config.GenFlag[int]("behavior.custom_executions.user_max_minute", 5, "Custom executions a user can create per minute (0 = no limit)")
 	CustomRunsMaxConcurrent = config.GenFlag[int]("behavior.custom_executions.max_concurrent", 2, "Custom executions compiling or running at the same time")
 	CustomRunsDeadline      = config.GenFlag[int]("behavior.custom_executions.deadline_seconds", 30, "Seconds after its creation when a custom execution expires (ten times this for admins and problem editors)")

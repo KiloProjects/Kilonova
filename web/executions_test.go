@@ -46,6 +46,20 @@ func TestExecutions(t *testing.T) {
 	require.Equal(t, http.StatusOK, gone.Code, "an error would not be swapped in, and the page would go on polling")
 	require.Contains(t, gone.Body.String(), `id="execution"`)
 	require.NotContains(t, gone.Body.String(), "hx-trigger")
+
+	// On the whitelist: the page without what is only for admins, and still the rules of sudoapi.
+	s.SetFlag(flags.CustomRunsPageUsers, []string{"Alice"})
+	require.Equal(t, http.StatusForbidden, s.do(editor, http.MethodGet, "/executions", nil).Code)
+	adminOnly := []string{`href="/admin/settings"`, `name="manager"`, "inputs++", `value="lean"`}
+	adminPage, alicePage := s.page(admin, "/executions"), s.page(alice, "/executions")
+	for _, part := range adminOnly {
+		require.Contains(t, adminPage, part)
+		require.NotContains(t, alicePage, part)
+	}
+	require.Contains(t, alicePage, `value="cpp17"`)
+	require.Equal(t, http.StatusServiceUnavailable, post(alice, "/executions", alone).Code)
+	require.Equal(t, http.StatusOK, s.do(alice, http.MethodGet, "/executions/none", nil).Code)
+
 	require.Equal(t, http.StatusNotFound, post(admin, "/executions", map[string]string{"problem_id": "99"}).Code)
 	require.Equal(t, http.StatusBadRequest, post(admin, "/executions", map[string]string{"source": "x"}).Code)
 }

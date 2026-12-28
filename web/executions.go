@@ -20,18 +20,29 @@ import (
 	g "maragu.dev/gomponents"
 )
 
+func (rt *Web) mustUseExecutionsPage(next http.Handler) http.Handler {
+	return rt.mustBeAuthed(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !rt.base.CanUseExecutionsPage(user.UserBrief(r)) {
+			rt.statusPage(w, r, http.StatusForbidden, kilonova.GetText(util.Language(r), "executions.forbidden"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
 func (rt *Web) executionsPage(w http.ResponseWriter, r *http.Request) {
 	var langs []executions.Language
 	for name, printable := range rt.base.EnabledLanguages() {
-		if name != "outputOnly" {
+		if name != "outputOnly" && rt.base.CanUseLanguage(user.UserBrief(r), name) {
 			langs = append(langs, executions.Language{Name: name, PrintableName: printable})
 		}
 	}
 	slices.SortFunc(langs, func(a, b executions.Language) int { return cmp.Compare(a.PrintableName, b.PrintableName) })
+	admin := user.UserBrief(r).IsAdmin()
 	rt.runLayout(w, r, &LayoutParams{
 		Title: kilonova.GetText(util.Language(r), "executions.title"),
-		Content: g.Group{adminviews.Tabs(r.Context(), "/executions"), executions.Page(r.Context(), executions.PageParams{
-			Enabled: flags.CustomRunsEnabled.Get(r.Context()), Languages: langs,
+		Content: g.Group{g.If(admin, adminviews.Tabs(r.Context(), "/executions")), executions.Page(r.Context(), executions.PageParams{
+			Enabled: flags.CustomRunsEnabled.Get(r.Context()), Admin: admin, Languages: langs,
 		})},
 	})
 }

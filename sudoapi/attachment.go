@@ -439,7 +439,8 @@ func (s *BaseAPI) ProblemProgram(ctx context.Context, problem *kilonova.Problem,
 	return program, nil
 }
 
-func canUseRestrictedLanguages(user *kilonova.UserBrief, whitelist []string) bool {
+// isAdminOrListed reports whether user is an admin or on a whitelist of usernames.
+func isAdminOrListed(user *kilonova.UserBrief, whitelist []string) bool {
 	if user == nil {
 		return false
 	}
@@ -472,7 +473,7 @@ func (s *BaseAPI) ProblemLanguages(ctx context.Context, problem *kilonova.Proble
 			langs = append(langs, v)
 		}
 	}
-	if !canUseRestrictedLanguages(user, flags.RestrictedLanguageUsers.Of(s.flagset)) {
+	if !isAdminOrListed(user, flags.RestrictedLanguageUsers.Of(s.flagset)) {
 		restricted := flags.RestrictedLanguages.Of(s.flagset)
 		langs = slices.DeleteFunc(langs, func(l language.Lang) bool {
 			return l != nil && slices.Contains(restricted, l.InternalName())
