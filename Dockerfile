@@ -154,6 +154,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential mold \
         fp-compiler \
         golang \
+        ghc \
         default-jdk \
         python3 python3-venv \
         nodejs \

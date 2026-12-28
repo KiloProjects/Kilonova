@@ -44,6 +44,7 @@ func TestSandboxInterrupt(t *testing.T) {
 		"c": cpp, "cpp11": cpp, "cpp14": cpp, "cpp17": cpp, "cpp20": cpp, "cpp23": cpp,
 		"pascal":  "var x: longword;\nbegin\n  x := 0;\n  while true do x := x xor 1;\nend.\n",
 		"golang":  "package main\n\nfunc main() {\n\tgo func() { for { } }()\n\tfor { }\n}\n",
+		"haskell": "import Data.IORef\nmain :: IO ()\nmain = newIORef (0 :: Int) >>= loop where loop r = modifyIORef' r (+ 1) >> loop r\n",
 		"java":    "public class Main { static volatile int x; public static void main(String[] a) { for (int i = 0; i < 3; i++) new Thread(() -> { while (true) x++; }).start(); while (true) x++; } }\n",
 		"kotlin":  "@Volatile var x = 0\nfun main() { Thread { while (true) x++ }.start(); while (true) x++ }\n",
 		"lean":    "partial def spin (n : UInt64) : IO Unit := do\n  if n == 1 then IO.println \"\"\n  spin (n + 2)\ndef main : IO Unit := spin 0\n",

@@ -138,10 +138,11 @@ func TestSandbox(t *testing.T) {
 	})
 
 	for lang, tc := range map[string]struct{ filename, main, extra, code string }{
-		"pascal": {"main.pas", "uses lib;\nbegin\n  writeln(answer);\nend.\n", "lib.pas", "unit lib;\ninterface\nfunction answer: string;\nimplementation\nfunction answer: string;\nbegin\n  answer := 'ok';\nend;\nend.\n"},
-		"golang": {"main.go", "package main\n\nfunc main() { println2(answer()) }\n", "answer.go", "package main\n\nimport \"fmt\"\n\nfunc answer() string { return \"ok\" }\nfunc println2(s string) { fmt.Println(s) }\n"},
-		"java":   {"Solution.java", "public class Solution { public static void main(String[] a) { System.out.println(Answer.get()); } }\n", "Answer.java", "class Answer { static String get() { return \"ok\"; } }\n"},
-		"kotlin": {"main.kt", "fun main() { println(answer()) }\n", "answer.kt", "fun answer() = \"ok\"\n"},
+		"pascal":  {"main.pas", "uses lib;\nbegin\n  writeln(answer);\nend.\n", "lib.pas", "unit lib;\ninterface\nfunction answer: string;\nimplementation\nfunction answer: string;\nbegin\n  answer := 'ok';\nend;\nend.\n"},
+		"golang":  {"main.go", "package main\n\nfunc main() { println2(answer()) }\n", "answer.go", "package main\n\nimport \"fmt\"\n\nfunc answer() string { return \"ok\" }\nfunc println2(s string) { fmt.Println(s) }\n"},
+		"java":    {"Solution.java", "public class Solution { public static void main(String[] a) { System.out.println(Answer.get()); } }\n", "Answer.java", "class Answer { static String get() { return \"ok\"; } }\n"},
+		"haskell": {"main.hs", "import Answer\nmain = putStrLn answer\n", "Answer.hs", "module Answer where\nanswer = \"ok\"\n"},
+		"kotlin":  {"main.kt", "fun main() { println(answer()) }\n", "answer.kt", "fun answer() = \"ok\"\n"},
 	} {
 		t.Run("two files in "+lang, func(t *testing.T) {
 			t.Parallel()

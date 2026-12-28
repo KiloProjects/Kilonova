@@ -205,9 +205,11 @@ The grader image is deliberately fat: languages are discovered by probing for
 their binaries, so a missing toolchain silently removes that language rather
 than failing anything. `GET /languages` on the grader lists what it found.
 
-Two absences are deliberate: Haskell is disabled in the language table
-(`eval/language/legacy.go`), so ghc is not installed; and `uv` is present for AI
-checkers but is not a submission language.
+`uv` is present for AI checkers but is not a submission language.
+
+Haskell programs can use only the packages that come with `ghc` (`containers`,
+`bytestring`, `mtl`, `array`, …). A `libghc-*-dev` package adds one more, such as
+`vector`.
 
 JVM languages need real memory to *compile*: Kotlin fails with a killed compiler
 at a 64 MB problem limit and wants a few hundred MB. That is a per-problem

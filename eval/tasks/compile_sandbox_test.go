@@ -126,13 +126,15 @@ func TestSandboxCompileEveryLanguage(t *testing.T) {
 		"cpp11": cpp, "cpp14": cpp, "cpp17": cpp, "cpp20": cpp, "cpp23": cpp,
 		"pascal": "uses SysUtils, Math;\nbegin\n  writeln(LowerCase('OK'));\nend.\n",
 		"golang": "package main\n\nimport (\n\t\"fmt\"\n\t\"sort\"\n)\n\nfunc main() { sort.Ints(nil); fmt.Println(\"ok\") }\n",
-		"java":   "import java.util.*;\npublic class Main { public static void main(String[] a) { System.out.println(new ArrayList<>(List.of(\"ok\")).get(0)); } }\n",
-		"kotlin": "fun main() { println(listOf(\"ok\").first()) }\n",
-		"lean":   "import Std\ndef main : IO Unit := IO.println \"ok\"\n",
-		"nasm":   "global main\nextern puts\nsection .data\nmsg: db \"ok\", 0\nsection .text\nmain:\n  sub rsp, 8\n  mov rdi, msg\n  call puts\n  xor eax, eax\n  add rsp, 8\n  ret\n",
-		"nodejs": "console.log(require('path').basename('/x/ok'));\n",
-		"php":    "<?php echo strtolower('OK'), \"\\n\";\n",
-		"rust":   "use std::collections::BTreeMap;\nfn main() { let m = BTreeMap::from([(1, \"ok\")]); println!(\"{}\", m[&1]); }\n",
+		// The locale decides whether a program can read and print non-ASCII text.
+		"haskell": "import qualified Data.Map as M\nimport GHC.IO.Encoding\nmain = do\n  e <- getLocaleEncoding\n  putStrLn (M.findWithDefault (show e) \"UTF-8\" (M.fromList [(show e, \"ok\")]))\n",
+		"java":    "import java.util.*;\npublic class Main { public static void main(String[] a) { System.out.println(new ArrayList<>(List.of(\"ok\")).get(0)); } }\n",
+		"kotlin":  "fun main() { println(listOf(\"ok\").first()) }\n",
+		"lean":    "import Std\ndef main : IO Unit := IO.println \"ok\"\n",
+		"nasm":    "global main\nextern puts\nsection .data\nmsg: db \"ok\", 0\nsection .text\nmain:\n  sub rsp, 8\n  mov rdi, msg\n  call puts\n  xor eax, eax\n  add rsp, 8\n  ret\n",
+		"nodejs":  "console.log(require('path').basename('/x/ok'));\n",
+		"php":     "<?php echo strtolower('OK'), \"\\n\";\n",
+		"rust":    "use std::collections::BTreeMap;\nfn main() { let m = BTreeMap::from([(1, \"ok\")]); println!(\"{}\", m[&1]); }\n",
 	}
 
 	s := newSandbox(t)

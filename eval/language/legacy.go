@@ -186,20 +186,28 @@ var Langs = map[string]langer{
 		Interruptible: true,
 	},
 	"haskell": legacyLanguage{
-		disabled:      true, // For now
-		Extensions:    []string{".hs", ".lhs"},
+		Extensions:    []string{".hs"}, // not .lhs: sources are always written as main.hs
 		Compiled:      true,
 		PrintableName: "Haskell",
 		InternalName:  "haskell",
 		MOSSName:      "haskell",
 
-		CompileCommand: []string{"ghc", "-o", "/box/output", magicReplace},
+		CompileCommand: []string{"ghc", "-v0", "-O2", "-DKNOVA", "-DONLINE_JUDGE", "-o", "/box/output", magicReplace},
 		RunCommand:     []string{magicReplace},
 		sourceName:     "/box/main.hs",
 		compiledName:   "/box/output",
 
 		VersionCommand: []string{"ghc", "--numeric-version"},
 		VersionParser:  nil,
+
+		// Without a UTF-8 locale, reading or printing a non-ASCII character is a runtime error.
+		BuildEnv: map[string]string{"LANG": "C.UTF-8"},
+		RunEnv:   map[string]string{"LANG": "C.UTF-8"},
+
+		// Debian keeps ghc's package database in /var/lib/ghc, other installs do not have the directory.
+		Mounts: []Directory{{In: "/etc"}, {In: "/var/lib/ghc", Opts: "maybe"}},
+
+		Interruptible: true,
 	},
 	"java": Java{},
 	"kotlin": legacyLanguage{
