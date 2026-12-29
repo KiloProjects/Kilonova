@@ -55,6 +55,16 @@ func TestSubmission(t *testing.T) {
 			SubmissionFiles: []*kilonova.SubmissionFile{{Filename: "a.cpp", Data: []byte("</pre><script>x</script>")}}}))
 		uitest.NotContains(t, got, "<script>x")
 	})
+	t.Run("links to the problem's submissions", func(t *testing.T) {
+		sub := fullSub(kilonova.StatusFinished)
+		uitest.Contains(t, uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: sub, LanguageFormatter: lang})),
+			`<a href="/problems/8/submissions">Past submissions</a>`)
+
+		contestID := 3
+		sub.ContestID = &contestID
+		uitest.Contains(t, uitest.Render(t, Submission(ctx, SubmissionPageParams{Submission: sub, LanguageFormatter: lang})),
+			`<a href="/contests/3/problems/8/submissions">Past submissions</a>`)
+	})
 }
 
 func TestPaste(t *testing.T) {
