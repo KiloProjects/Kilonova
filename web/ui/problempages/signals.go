@@ -46,50 +46,40 @@ func difficultyPanel(ctx context.Context, q *sudoapi.DifficultyQuestions) Node {
 	)
 }
 
+// VersusPrefix and a problem's ID name the field of the comparison with that problem.
+const VersusPrefix = "versus_"
+
 // DifficultyVote is the content of the difficulty panel: the optional questions about a
-// problem, with the user's stored answers filled in.
+// problem, with the user's stored answers filled in, saved together.
 func DifficultyVote(ctx context.Context, q *sudoapi.DifficultyQuestions) Node {
-	answer := q.Answer.Map(func(v signals.Vote) signals.Answer { return v.Answer })
-	usedHelp := q.Answer.Or(signals.Vote{}).UsedHelp
-	help := func(key string, value bool) Node {
-		return ui.Radio(ui.T(ctx, key), Name("used_help"), Value(strconv.FormatBool(value)), ui.IfEqual(usedHelp, value, Checked()))
+	value := func(a signals.Answer) string { return strconv.Itoa(int(a)) }
+	answers := func(sameKey string) []choice {
+		return []choice{{value(signals.Easier), "difficulty.easier"}, {value(signals.Same), sameKey}, {value(signals.Harder), "difficulty.harder"}}
 	}
 	return Group{
 		ui.Help(ui.T(ctx, "difficulty.private")),
-		voteForm(ctx, q.ProblemID, opt.None[int](), true, answer,
-			answerRadios(ctx, ui.T(ctx, "difficulty.question"), "answer", "difficulty.as_expected", answer),
-			If(q.Solved, ui.RadioGroup(ui.T(ctx, "difficulty.used_help"), help("yes", true), help("no", false))),
-		),
-		Map(q.Comparisons, func(c sudoapi.DifficultyComparison) Node {
-			return voteForm(ctx, q.ProblemID, opt.Some(c.Versus.ID), c.CanAnswer, c.Answer,
-				answerRadios(ctx, ui.TRaw(ctx, "difficulty.compare", c.Versus.ID, html.EscapeString(c.Versus.Name)), "versus_answer", "difficulty.same", c.Answer),
-			)
-		}),
-	}
-}
-
-func answerRadios(ctx context.Context, legend Node, name, sameKey string, current opt.Option[signals.Answer]) Node {
-	radio := func(key string, a signals.Answer) Node {
-		return ui.Radio(ui.T(ctx, key), Name(name), Value(strconv.Itoa(int(a))), Required(), ui.IfEqual(current, a, Checked()))
-	}
-	return ui.RadioGroup(legend,
-		radio("difficulty.easier", signals.Easier), radio(sameKey, signals.Same), radio("difficulty.harder", signals.Harder))
-}
-
-func voteForm(ctx context.Context, problemID int, versusID opt.Option[int], canAnswer bool, current opt.Option[signals.Answer], children ...Node) Node {
-	url := fmt.Sprintf("/problems/%d/difficultyVote", problemID)
-	deleteURL := url
-	versusID.IfSome(func(id int) { deleteURL += fmt.Sprintf("?versus=%d", id) })
-	return Form(Attr("hx-post", url), Attr("hx-target", "#"+difficultyID), AutoComplete("off"),
-		FieldSet(If(!canAnswer, Disabled()),
-			ui.IfSome(versusID, func(id int) Node { return Input(Type("hidden"), Name("versus"), Value(strconv.Itoa(id))) }),
-			Group(children),
-		),
-		ui.ButtonRow(
-			If(canAnswer, ui.SubmitButton(ui.T(ctx, "difficulty.save"))),
-			ui.IfSome(current, func(signals.Answer) Node {
-				return ui.Button(ui.Neutral, Attr("hx-delete", deleteURL), Attr("hx-target", "#"+difficultyID), ui.T(ctx, "button.remove"))
+		Form(Attr("hx-post", fmt.Sprintf("/problems/%d/difficultyVote", q.ProblemID)), Attr("hx-target", "#"+difficultyID), AutoComplete("off"),
+			question(ctx, ui.T(ctx, "difficulty.question"), "answer", answers("difficulty.as_expected"),
+				q.Answer.Map(func(v signals.Vote) string { return value(v.Answer) }), true),
+			If(q.Solved, question(ctx, ui.T(ctx, "difficulty.used_help"), "used_help", []choice{{"true", "yes"}, {"false", "no"}},
+				q.Answer.Or(signals.Vote{}).UsedHelp.Map(strconv.FormatBool), true)),
+			Map(q.Comparisons, func(c sudoapi.DifficultyComparison) Node {
+				return question(ctx, ui.TRaw(ctx, "difficulty.compare", c.Versus.ID, html.EscapeString(c.Versus.Name)),
+					VersusPrefix+strconv.Itoa(c.Versus.ID), answers("difficulty.same"), c.Answer.Map(value), c.CanAnswer)
 			}),
+			ui.ButtonRow(ui.SubmitButton(ui.T(ctx, "difficulty.save"))),
 		),
-	)
+	}
+}
+
+type choice struct{ value, key string }
+
+// question offers choices and "no answer", which removes the stored answer when saved. It is
+// all that is left to choose without canAnswer: the browser does not send a disabled radio, so
+// the stored answer stays until then.
+func question(ctx context.Context, legend Node, name string, choices []choice, current opt.Option[string], canAnswer bool) Node {
+	return ui.RadioGroup(legend, Map(append(choices, choice{"", "difficulty.no_answer"}), func(c choice) Node {
+		return ui.Radio(ui.T(ctx, c.key), Name(name), Value(c.value),
+			If(c.value == current.Or(""), Checked()), If(!canAnswer && c.value != "", Disabled()))
+	}))
 }

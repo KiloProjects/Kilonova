@@ -45,7 +45,8 @@ func (Repository) RecordReveal(ctx context.Context, w postgres.Writer, userID, p
 }
 
 // SetVote stores or replaces an answer. Whether the user has full score is read here;
-// v.Solved and v.CreatedAt are ignored, and so is v.UsedHelp without full score.
+// v.Solved and v.CreatedAt are ignored, and so is v.UsedHelp without full score. The panel sends
+// every answer on each save, so one that did not change keeps its time.
 func (Repository) SetVote(ctx context.Context, w postgres.Writer, v signals.Vote) error {
 	target := "(user_id, problem_id) WHERE versus_problem_id IS NULL"
 	if v.VersusProblemID.IsSome() {
@@ -55,7 +56,9 @@ func (Repository) SetVote(ctx context.Context, w postgres.Writer, v signals.Vote
 	SELECT $1::bigint, $2::bigint, $3::bigint, $4::smallint, CASE WHEN s.solved THEN $5::boolean END, s.solved
 		FROM (SELECT EXISTS (SELECT 1 FROM max_scores WHERE user_id = $1 AND problem_id = $2 AND score = 100) AS solved) s
 	ON CONFLICT `+target+` DO UPDATE
-		SET answer = EXCLUDED.answer, used_help = EXCLUDED.used_help, solved = EXCLUDED.solved, created_at = NOW()`,
+		SET answer = EXCLUDED.answer, used_help = EXCLUDED.used_help, solved = EXCLUDED.solved, created_at = NOW()
+		WHERE difficulty_votes.answer <> EXCLUDED.answer
+			OR (EXCLUDED.solved AND (difficulty_votes.used_help, difficulty_votes.solved) IS DISTINCT FROM (EXCLUDED.used_help, true))`,
 		v.UserID, v.ProblemID, v.VersusProblemID, int(v.Answer), v.UsedHelp)
 	return err
 }

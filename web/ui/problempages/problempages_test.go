@@ -132,7 +132,8 @@ func TestDifficultyPanel(t *testing.T) {
 	p.Difficulty = &sudoapi.DifficultyQuestions{ProblemID: 7}
 	got := uitest.Render(t, Statement(ctx, p))
 	uitest.Contains(t, got, `data-flashname="difficulty_vote"`, `data-flashdiscard="difficulty_vote"`, `hx-post="/problems/7/difficultyVote"`)
-	uitest.NotContains(t, got, "used_help", "versus", "hx-delete", "checked")
+	uitest.Contains(t, got, `name="answer" value="" checked`)
+	uitest.NotContains(t, got, "used_help", "versus")
 
 	hidden := uitest.Ctx("en")
 	require.NoError(t, flags.HiddenFlashes.Update(hidden, []string{"difficulty_vote"}))
@@ -146,11 +147,13 @@ func TestDifficultyPanel(t *testing.T) {
 			{Versus: &kilonova.Problem{ID: 9, Name: "old"}, Answer: harder, CanAnswer: true},
 			{Versus: &kilonova.Problem{ID: 10, Name: "lost"}, Answer: harder},
 		}}))
-	uitest.Contains(t, got, `name="answer" value="-1" required checked`, `name="used_help" value="true" checked`,
-		`name="versus" value="8"`, `<a href="/problems/8">&lt;new&gt;</a>`, `name="versus_answer" value="1" required checked`,
-		`hx-delete="/problems/7/difficultyVote"`, `hx-delete="/problems/7/difficultyVote?versus=9"`, `hx-delete="/problems/7/difficultyVote?versus=10"`)
-	require.Equal(t, 3, strings.Count(got, "Save answer"), "none for the comparison that can only be removed")
-	uitest.NotContains(t, got, `difficultyVote?versus=8"`, "<new>", "data-flashname")
+	uitest.Contains(t, got, `name="answer" value="-1" checked`, `name="used_help" value="true" checked`,
+		`name="versus_8" value="" checked`, `<a href="/problems/8">&lt;new&gt;</a>`, `name="versus_9" value="1" checked class`,
+		`name="versus_10" value="1" checked disabled`, `name="versus_10" value="" class`)
+	require.Equal(t, 5, strings.Count(got, " checked"), "one per question")
+	require.Equal(t, 3, strings.Count(got, " disabled"), "a comparison that can only be removed keeps \"no answer\"")
+	require.Equal(t, 1, strings.Count(got, "Save answers"))
+	uitest.NotContains(t, got, "<new>", "data-flashname")
 }
 
 func TestStatementDescription(t *testing.T) {

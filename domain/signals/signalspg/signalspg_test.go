@@ -171,6 +171,18 @@ func TestVotes(t *testing.T) {
 	require.Equal(t, yes, stored()[0].UsedHelp)
 	require.WithinDuration(t, time.Now(), stored()[0].CreatedAt, time.Minute)
 
+	f.exec("UPDATE difficulty_votes SET created_at = NOW() - interval '1 year'")
+	old := stored()
+	vote(signals.Vote{Answer: signals.Same, UsedHelp: yes})
+	require.Equal(t, old, stored(), "saving the same answer again changes nothing")
+	f.exec("UPDATE submissions SET score = 40 WHERE user_id = $1", objector)
+	vote(signals.Vote{Answer: signals.Same})
+	require.Equal(t, old, stored(), "nor does it without full score, when the help question is not asked")
+	f.exec("UPDATE submissions SET score = 100 WHERE user_id = $1", objector)
+	vote(signals.Vote{Answer: signals.Same})
+	require.Equal(t, opt.None[bool](), stored()[0].UsedHelp, "the help answer alone can change")
+	require.WithinDuration(t, time.Now(), stored()[0].CreatedAt, time.Minute)
+
 	vote(signals.Vote{Answer: signals.Harder, VersusProblemID: two})
 	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: two})
 	vote(signals.Vote{Answer: signals.Easier, VersusProblemID: three})

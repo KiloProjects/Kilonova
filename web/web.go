@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/KiloProjects/kilonova/net/llm"
 	"github.com/KiloProjects/kilonova/sudoapi"
@@ -61,10 +63,7 @@ func (rt *Web) problemRouter(inContest bool) func(r chi.Router) {
 		r.With(rt.checkFlag(flags.SignalsEnabled)).Post("/activity", rt.reportActivity)
 		if !inContest {
 			r.With(rt.ValidateProblemFullyVisible).Post("/tags", rt.problemTags)
-			r.With(rt.checkFlag(flags.SignalsVotes), rt.mustBeAuthedAction).Route("/difficultyVote", func(r chi.Router) {
-				r.Post("/", rt.answerDifficulty)
-				r.Delete("/", rt.removeDifficultyAnswer)
-			})
+			r.With(rt.checkFlag(flags.SignalsVotes), rt.mustBeAuthedAction).Post("/difficultyVote", rt.answerDifficulty)
 			r.With(
 				rt.checkFlag(flags.ProblemStatistics),
 				rt.ValidateProblemFullyVisible,
@@ -334,7 +333,18 @@ func setHTMXToast(w http.ResponseWriter, r *http.Request, level string, message 
 	if err != nil {
 		slog.WarnContext(r.Context(), "Could not marshal JSON", slog.Any("err", err))
 	}
-	w.Header().Set("HX-Trigger", string(result))
+	// Browsers read header values as Latin-1, so anything beyond ASCII goes as a JSON escape.
+	var header strings.Builder
+	for _, c := range string(result) {
+		if c < utf8.RuneSelf {
+			header.WriteRune(c)
+			continue
+		}
+		for _, unit := range utf16.Encode([]rune{c}) {
+			fmt.Fprintf(&header, `\u%04x`, unit)
+		}
+	}
+	w.Header().Set("HX-Trigger", header.String())
 }
 
 func htmxSuccessToast(w http.ResponseWriter, r *http.Request, message string) {

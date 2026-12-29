@@ -3578,9 +3578,17 @@ ro = "Ai folosit ajutor din exterior (de ex. un editorial sau soluția altcuiva)
 en = 'Compared with <a href="/problems/%d">%s</a>, this problem was'
 ro = 'Față de <a href="/problems/%d">%s</a>, această problemă a fost'
 
+[difficulty.no_answer]
+en = "no answer"
+ro = "fără răspuns"
+
 [difficulty.save]
-en = "Save answer"
-ro = "Salvează răspunsul"
+en = "Save answers"
+ro = "Salvează răspunsurile"
+
+[difficulty.help_needs_answer]
+en = "Nothing was saved: to answer about outside help, also say how difficult the problem was."
+ro = "Nu s-a salvat nimic: ca să răspunzi despre ajutorul din exterior, spune și cât de dificilă a fost problema."
 
 [activity.title]
 en = "Activity data"

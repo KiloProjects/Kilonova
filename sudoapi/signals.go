@@ -187,37 +187,47 @@ func (s *BaseAPI) DifficultyQuestions(ctx context.Context, u *kilonova.UserBrief
 	return q, nil
 }
 
-// offeredDifficultyQuestions is DifficultyQuestions with an error when nothing is offered.
-func (s *BaseAPI) offeredDifficultyQuestions(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem) (*DifficultyQuestions, error) {
-	q, err := s.DifficultyQuestions(ctx, u, pb)
-	if err == nil && q == nil {
-		err = Statusf(403, "You can't answer questions about this problem")
-	}
-	return q, err
+// DifficultyAnswer is what a user chose for one of the difficulty questions.
+type DifficultyAnswer struct {
+	// Versus is the problem compared with, None for the question about the problem itself.
+	Versus opt.Option[int]
+	// Answer is None to remove the stored answer.
+	Answer opt.Option[signals.Answer]
+	// UsedHelp only belongs to the question about the problem itself.
+	UsedHelp opt.Option[bool]
 }
 
-// AnswerDifficulty stores u's answer about pb: relative to what they usually solve or, when
-// versusID is set, to that problem, which they must have solved as well.
-func (s *BaseAPI) AnswerDifficulty(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, versusID opt.Option[int], answer signals.Answer, usedHelp opt.Option[bool]) error {
-	q, err := s.offeredDifficultyQuestions(ctx, u, pb)
+// AnswerDifficulty stores or removes u's answers about pb, all of them or none. The problems
+// it is compared with must have been solved as well. Questions not in answers stay as they are.
+func (s *BaseAPI) AnswerDifficulty(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, answers []DifficultyAnswer) error {
+	q, err := s.DifficultyQuestions(ctx, u, pb)
 	if err != nil {
 		return err
 	}
-	if id, ok := versusID.Get(); ok && (!q.Solved || id == pb.ID || !isFullScore(s.MaxScore(ctx, u.ID, id))) {
-		return Statusf(400, "You can only compare two problems that you solved")
+	if q == nil {
+		return Statusf(403, "You can't answer questions about this problem")
 	}
-	if err := s.signalRepo.SetVote(ctx, s.pgx.Pool(), signals.Vote{UserID: u.ID, ProblemID: pb.ID, VersusProblemID: versusID, Answer: answer, UsedHelp: usedHelp}); err != nil {
-		return fmt.Errorf("couldn't store answer: %w", err)
+	for _, a := range answers {
+		if id, ok := a.Versus.Get(); ok && a.Answer.IsSome() && (!q.Solved || id == pb.ID || !isFullScore(s.MaxScore(ctx, u.ID, id))) {
+			return Statusf(400, "You can only compare two problems that you solved")
+		}
 	}
-	return nil
-}
-
-func (s *BaseAPI) RemoveDifficultyAnswer(ctx context.Context, u *kilonova.UserBrief, pb *kilonova.Problem, versusID opt.Option[int]) error {
-	if _, err := s.offeredDifficultyQuestions(ctx, u, pb); err != nil {
-		return err
-	}
-	if err := s.signalRepo.DeleteVote(ctx, s.pgx.Pool(), u.ID, pb.ID, versusID); err != nil {
-		return fmt.Errorf("couldn't remove answer: %w", err)
+	err = s.pgx.ReadWriteExec(ctx, answers, func(ctx context.Context, tx postgres.Writer, answers []DifficultyAnswer) error {
+		for _, a := range answers {
+			var err error
+			if answer, ok := a.Answer.Get(); ok {
+				err = s.signalRepo.SetVote(ctx, tx, signals.Vote{UserID: u.ID, ProblemID: pb.ID, VersusProblemID: a.Versus, Answer: answer, UsedHelp: a.UsedHelp})
+			} else {
+				err = s.signalRepo.DeleteVote(ctx, tx, u.ID, pb.ID, a.Versus)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("couldn't store answers: %w", err)
 	}
 	return nil
 }

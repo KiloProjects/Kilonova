@@ -3,13 +3,17 @@ package web
 import (
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/signals"
 	"github.com/KiloProjects/kilonova/domain/user"
 	"github.com/KiloProjects/kilonova/internal/util"
+	"github.com/KiloProjects/kilonova/sudoapi"
 	"github.com/KiloProjects/kilonova/util/opt"
 	"github.com/KiloProjects/kilonova/web/ui/problempages"
 	"github.com/KiloProjects/kilonova/web/ui/problems"
@@ -54,65 +58,72 @@ func (rt *Web) followExternalResource(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, problempages.ResourceURL(res.URL), http.StatusFound)
 }
 
-func parseAnswer(s string) (signals.Answer, error) {
+// parseAnswer returns None for "no answer".
+func parseAnswer(s string) (opt.Option[signals.Answer], error) {
 	switch s {
+	case "":
+		return opt.None[signals.Answer](), nil
 	case "-1":
-		return signals.Easier, nil
+		return opt.Some(signals.Easier), nil
 	case "0":
-		return signals.Same, nil
+		return opt.Some(signals.Same), nil
 	case "1":
-		return signals.Harder, nil
+		return opt.Some(signals.Harder), nil
 	}
-	return 0, kilonova.Statusf(400, "Invalid answer")
+	return opt.None[signals.Answer](), kilonova.Statusf(400, "Invalid answer")
 }
 
-// parseVersus returns None when the request is not about a comparison.
-func parseVersus(r *http.Request) (opt.Option[int], error) {
-	if r.FormValue("versus") == "" {
-		return opt.None[int](), nil
+// parseDifficultyAnswers reads the panel's form. A question that is not in it is left alone.
+func parseDifficultyAnswers(r *http.Request) ([]sudoapi.DifficultyAnswer, error) {
+	if err := r.ParseForm(); err != nil {
+		return nil, kilonova.Statusf(400, "Invalid form")
 	}
-	id, err := strconv.Atoi(r.FormValue("versus"))
-	if err != nil {
-		return opt.None[int](), kilonova.Statusf(400, "Invalid problem ID")
-	}
-	return opt.Some(id), nil
-}
-
-// answerDifficulty stores a comparison when `versus` is set, else the answer about the problem itself.
-func (rt *Web) answerDifficulty(w http.ResponseWriter, r *http.Request) {
-	versus, err := parseVersus(r)
-	if err != nil {
-		rt.statusPage(w, r, kilonova.ErrorCode(err), err.Error())
-		return
-	}
-	field := "answer"
 	var usedHelp opt.Option[bool]
-	if versus.IsSome() {
-		field = "versus_answer"
-	} else if v := r.FormValue("used_help"); v != "" {
+	if v := r.PostForm.Get("used_help"); v != "" {
 		help, err := strconv.ParseBool(v)
 		if err != nil {
-			rt.statusPage(w, r, 400, "Invalid answer")
-			return
+			return nil, kilonova.Statusf(400, "Invalid answer")
+		}
+		if r.PostForm.Get("answer") == "" {
+			return nil, kilonova.Statusf(400, "%s", kilonova.GetText(util.Language(r), "difficulty.help_needs_answer"))
 		}
 		usedHelp = opt.Some(help)
 	}
-	answer, err := parseAnswer(r.FormValue(field))
+	var answers []sudoapi.DifficultyAnswer
+	for _, field := range slices.Sorted(maps.Keys(r.PostForm)) {
+		var a sudoapi.DifficultyAnswer
+		if versus, ok := strings.CutPrefix(field, problempages.VersusPrefix); ok {
+			id, err := strconv.Atoi(versus)
+			if err != nil {
+				return nil, kilonova.Statusf(400, "Invalid problem ID")
+			}
+			a.Versus = opt.Some(id)
+		} else if field == "answer" {
+			a.UsedHelp = usedHelp
+		} else {
+			continue
+		}
+		var err error
+		if a.Answer, err = parseAnswer(r.PostForm.Get(field)); err != nil {
+			return nil, err
+		}
+		answers = append(answers, a)
+	}
+	if len(answers) == 0 {
+		return nil, kilonova.Statusf(400, "Invalid answer")
+	}
+	return answers, nil
+}
+
+func (rt *Web) answerDifficulty(w http.ResponseWriter, r *http.Request) {
+	answers, err := parseDifficultyAnswers(r)
 	if err == nil {
-		err = rt.base.AnswerDifficulty(r.Context(), user.UserBrief(r), util.Problem(r), versus, answer, usedHelp)
+		err = rt.base.AnswerDifficulty(r.Context(), user.UserBrief(r), util.Problem(r), answers)
 	}
 	rt.difficultyFragment(w, r, err)
 }
 
-func (rt *Web) removeDifficultyAnswer(w http.ResponseWriter, r *http.Request) {
-	versus, err := parseVersus(r)
-	if err == nil {
-		err = rt.base.RemoveDifficultyAnswer(r.Context(), user.UserBrief(r), util.Problem(r), versus)
-	}
-	rt.difficultyFragment(w, r, err)
-}
-
-// difficultyFragment answers with the panel's new content, unless storing the answer failed.
+// difficultyFragment answers with the panel's new content, unless storing the answers failed.
 func (rt *Web) difficultyFragment(w http.ResponseWriter, r *http.Request, err error) {
 	if err == nil {
 		questions, err2 := rt.base.DifficultyQuestions(r.Context(), user.UserBrief(r), util.Problem(r))
@@ -132,8 +143,8 @@ func (rt *Web) difficultyFragment(w http.ResponseWriter, r *http.Request, err er
 		rt.statusPage(w, r, code, err.Error())
 		return
 	}
-	slog.WarnContext(r.Context(), "Couldn't handle difficulty answer", slog.Any("err", err))
-	rt.statusPage(w, r, 500, "Couldn't save your answer")
+	slog.WarnContext(r.Context(), "Couldn't handle difficulty answers", slog.Any("err", err))
+	rt.statusPage(w, r, 500, "Couldn't save your answers")
 }
 
 func (rt *Web) updateActivitySetting(w http.ResponseWriter, r *http.Request) {

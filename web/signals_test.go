@@ -246,37 +246,42 @@ func TestDifficultyVote(t *testing.T) {
 	require.NotContains(t, body, "used_help")
 	require.Equal(t, http.StatusOK, vote(bob, "answer", "1", "used_help", "true").Code)
 	require.Equal(t, 1, s.Count("difficulty_votes WHERE user_id = 4 AND answer = 1 AND used_help IS NULL AND NOT solved"))
-	require.Equal(t, http.StatusBadRequest, vote(bob, "versus", "2", "versus_answer", "1").Code)
+	require.Equal(t, http.StatusBadRequest, vote(bob, "versus_2", "1").Code)
 
 	for _, bad := range [][]string{{}, {"answer", "2"}, {"answer", "harder"}, {"answer", "1", "used_help", "x"},
-		{"versus", "x", "versus_answer", "1"}, {"versus", "2", "versus_answer", "1"}, {"versus", "1", "versus_answer", "1"}} {
+		{"versus_x", "1"}, {"versus_2", "1"}, {"versus_1", "1"}, {"used_help", "true"}, {"answer", "", "used_help", "true"},
+		{"answer", "1", "versus_2", "1"}} {
 		require.Equal(t, http.StatusBadRequest, vote(alice, bad...).Code, "%v", bad)
 	}
 	require.Zero(t, s.Count("difficulty_votes WHERE user_id = 3"))
 
 	require.Equal(t, http.StatusOK, vote(alice, "answer", "-1", "used_help", "false").Code)
 	w := vote(alice, "answer", "0")
-	require.Contains(t, w.Body.String(), `name="answer" value="0" required checked`)
+	require.Contains(t, w.Body.String(), `name="answer" value="0" checked`)
 	require.NotContains(t, w.Body.String(), marker, "the fragment is the panel's content only")
 	require.Equal(t, 1, s.Count("difficulty_votes WHERE user_id = 3 AND answer = 0 AND used_help IS NULL AND solved"))
 
 	require.NotContains(t, s.page(alice, page), "versus")
 	s.Submit(alice, 2, 100)
-	require.Contains(t, s.page(alice, page), `name="versus" value="2"`)
-	require.Contains(t, vote(alice, "versus", "2", "versus_answer", "1").Body.String(), `name="versus_answer" value="1" required checked`)
+	require.Contains(t, s.page(alice, page), `name="versus_2" value="" checked`)
+	body = vote(alice, "answer", "1", "used_help", "true", "versus_2", "1").Body.String()
+	for _, checked := range []string{`name="answer" value="1" checked`, `name="used_help" value="true" checked`, `name="versus_2" value="1" checked`} {
+		require.Contains(t, body, checked, "saved together")
+	}
 
-	require.Equal(t, http.StatusOK, s.do(alice, http.MethodDelete, path, nil).Code)
-	require.Equal(t, 1, s.Count("difficulty_votes WHERE user_id = 3 AND versus_problem_id = 2"))
-	require.Equal(t, http.StatusOK, s.do(alice, http.MethodDelete, path+"?versus=2", nil).Code)
+	require.Equal(t, http.StatusOK, vote(alice, "answer", "").Code)
+	require.Zero(t, s.Count("difficulty_votes WHERE user_id = 3 AND versus_problem_id IS NULL"))
+	require.Equal(t, 1, s.Count("difficulty_votes WHERE user_id = 3 AND versus_problem_id = 2"), "not in the form, so left alone")
+	require.Equal(t, http.StatusOK, vote(alice, "answer", "", "used_help", "", "versus_2", "").Code)
 	require.Zero(t, s.Count("difficulty_votes WHERE user_id = 3"))
 	require.Equal(t, 1, s.Count("difficulty_votes WHERE user_id = 4"))
 
 	// Alice compares 1 with 2, then a re-evaluation takes her full score on 2 away.
-	require.Equal(t, http.StatusOK, vote(alice, "versus", "2", "versus_answer", "1").Code)
+	require.Equal(t, http.StatusOK, vote(alice, "versus_2", "1").Code)
 	s.Exec("UPDATE submissions SET score = 90 WHERE user_id = 3 AND problem_id = 2")
-	require.Contains(t, s.page(alice, page), `<fieldset disabled><input type="hidden" name="versus" value="2">`)
-	require.Equal(t, http.StatusBadRequest, vote(alice, "versus", "2", "versus_answer", "0").Code)
-	require.Equal(t, http.StatusOK, s.do(alice, http.MethodDelete, path+"?versus=2", nil).Code)
+	require.Contains(t, s.page(alice, page), `name="versus_2" value="1" checked disabled`)
+	require.Equal(t, http.StatusBadRequest, vote(alice, "versus_2", "0").Code)
+	require.Equal(t, http.StatusOK, vote(alice, "versus_2", "").Code)
 	require.Zero(t, s.Count("difficulty_votes WHERE user_id = 3"))
 
 	require.Equal(t, http.StatusUnauthorized, vote(visitor, "answer", "1").Code, "session ended")
@@ -295,6 +300,19 @@ func TestDifficultyNoLongerOffered(t *testing.T) {
 	NewWeb(s.Base, nil).difficultyFragment(w, r.WithContext(context.WithValue(r.Context(), util.ProblemKey, pb)), nil)
 	require.Equal(t, http.StatusNoContent, w.Code)
 	require.Contains(t, w.Header().Get("HX-Trigger"), "Saved")
+}
+
+func TestToastHeaderIsASCII(t *testing.T) {
+	const message = "Să răspunzi și cât 😀"
+	w := httptest.NewRecorder()
+	htmxErrorToast(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), message)
+	header := w.Header().Get("HX-Trigger")
+	for _, b := range []byte(header) {
+		require.Less(t, b, byte(0x80), header)
+	}
+	var got struct{ ShowToast htmxShowToast }
+	require.NoError(t, json.Unmarshal([]byte(header), &got))
+	require.Equal(t, message, got.ShowToast.Message)
 }
 
 func TestActivitySettings(t *testing.T) {

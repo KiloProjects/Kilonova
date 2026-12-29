@@ -6,6 +6,7 @@ import (
 
 	"github.com/KiloProjects/kilonova"
 	"github.com/KiloProjects/kilonova/domain/signals"
+	"github.com/KiloProjects/kilonova/sudoapi"
 	"github.com/KiloProjects/kilonova/sudoapi/flags"
 	"github.com/KiloProjects/kilonova/sudoapi/sudoapitest"
 	"github.com/KiloProjects/kilonova/util/opt"
@@ -124,7 +125,7 @@ func TestDifficultyComparisons(t *testing.T) {
 	require.Equal(t, other, q.Comparisons[0].Versus.ID)
 	require.Equal(t, opt.None[signals.Answer](), q.Comparisons[0].Answer)
 
-	require.NoError(t, e.Base.AnswerDifficulty(ctx, alice, pb, opt.Some(other), signals.Harder, opt.None[bool]()))
+	require.NoError(t, e.Base.AnswerDifficulty(ctx, alice, pb, []sudoapi.DifficultyAnswer{{Versus: opt.Some(other), Answer: opt.Some(signals.Harder)}}))
 	q, err = e.Base.DifficultyQuestions(ctx, alice, pb)
 	require.NoError(t, err)
 	require.Len(t, q.Comparisons, 2, "the next question, then the stored comparison")
