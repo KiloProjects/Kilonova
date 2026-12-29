@@ -311,6 +311,7 @@ func summary(ctx context.Context, sub *kilonova.FullSubmission, pasteAuthor *kil
 			}),
 			row("sub_author", A(Href("/profile/"+sub.Author.Name), Text(sub.Author.Name))),
 			row("problemSingle", A(Href(problemURL), Text(sub.Problem.Name))),
+			row("submission.list", A(Href(problemURL+"/submissions"), ui.T(ctx, "header.past_submissions"))),
 			row("uploadDate", ui.ServerTimestamp(sub.CreatedAt)),
 			If(graded && sub.SubmissionType == kilonova.EvalTypeClassic,
 				row("score", ui.Badge(Class("score-cell"), Data("score", sub.Score.String()), ui.Score(sub.Problem, &sub.Score, false)))),
