@@ -26,7 +26,7 @@ func TermsOfService(_ context.Context) Node {
 
 const privacySummary = `
     <h1>Privacy Policy</h1>
-    <p><i>Last updated: 27 December 2026</i></p>
+    <p><i>Last updated: 29 December 2026</i></p>
 
     <p>We're not the biggest fans of long legal documents, but we need this page.</p>
 
@@ -128,6 +128,7 @@ const privacyTail = ` (the "Site") or otherwise communicate with us (collectivel
 
 <ul>
     <li>With vendors or other third parties who perform services on our behalf (e.g., IT management, payment processing, data analytics, customer support, cloud storage, fulfillment and shipping).</li>
+    <li>We use Discord to notify our staff. Account and moderation events, and the reports you send us, may be posted to private staff channels there, including your username, the address of the page and your browser version.</li>
     <li>When you direct, request us or otherwise consent to our disclosure of certain information to third parties, such as to ship you products or through your use of social media widgets or login integrations, with your consent.</li>
     <li>In order to comply with any applicable legal obligations (including to respond to subpoenas, search warrants and similar requests), to enforce any applicable terms of service, and to protect or defend the Services, our rights, and the rights of our users or others.</li>
 </ul>

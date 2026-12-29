@@ -56,6 +56,6 @@ func TestLegal(t *testing.T) {
 
 	// Difficulty answers are submitted content, not activity data.
 	privacy := uitest.Render(t, PrivacyPolicy(base, "https://kn.test/"))
-	uitest.Contains(t, privacy, "Last updated: 27 December 2026", "Answers to optional questions about problems", "They are kept until you change or remove them or your account is deleted.")
+	uitest.Contains(t, privacy, "Last updated: 29 December 2026", "We use Discord to notify our staff.", "Answers to optional questions about problems", "They are kept until you change or remove them or your account is deleted.")
 	uitest.NotContains(t, privacy, "Your answers to optional questions about a problem", "was pasted")
 }
